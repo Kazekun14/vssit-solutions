@@ -1,14 +1,14 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fff;
+  --background: #f2f4f7;
   --foreground: #171717;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-montserrat), Arial, sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), Arial, sans-serif;
 }
 
 /* Container widths match the existing company page; all UI styling uses Tailwind. */

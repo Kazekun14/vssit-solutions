@@ -40,7 +40,8 @@ Each application process uses at most 10 pooled connections. Account for the
 number of application instances when choosing database connection limits.
 
 This setup does not create a database, tables, migrations, contact endpoints,
-email delivery, or authentication. Those will be implemented separately. Email
-sending also requires an email service or SMTP provider.
+email delivery, or authentication. Those are implemented separately. Email
+sending uses an outbound HTTP/JSON email API configured via `EMAIL_API_URL`
+(see `lib/email.ts` and `.env.example`).
 
 Reference: https://node-postgres.com/features/pooling

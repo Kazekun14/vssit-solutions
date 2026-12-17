@@ -16,7 +16,7 @@ export type Product = {
 
 const softwareLicensing = {
   heading: "Software licensing",
-  description: "Use an authorized software license for your business deployment. Contact VSSIT Solutions to discuss licensing options, license key activation, and the terms that apply to your setup.",
+  description: "Use an authorized software license for your business deployment. Contact VisualSec to discuss licensing options, license key activation, and the terms that apply to your setup.",
   actionLabel: "Discuss licensing",
 };
 
@@ -61,7 +61,7 @@ export const products: readonly Product[] = [
     slug: "ai-swarm",
     licensing: {
       heading: "Plan your deployment",
-      description: "Discuss your AI Swarm requirements with VSSIT Solutions. Our team can help clarify the consultancy scope, deployment needs, and any software licensing terms for your solution.",
+      description: "Discuss your AI Swarm requirements with VisualSec. Our team can help clarify the consultancy scope, deployment needs, and any software licensing terms for your solution.",
       actionLabel: "Discuss your requirements",
     },
     category: "AI & consultancy",
