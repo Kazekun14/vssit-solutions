@@ -1,0 +1,56 @@
+.history {
+  width: 100%;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.history th {
+  background: #f5f8fc;
+  padding: 0.875rem;
+  color: #526477;
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: 0.8125rem;
+}
+
+.history td {
+  padding: 1rem 0.875rem;
+}
+
+@container (width < 720px) {
+  .history, .history tbody, .history tr {
+    display: block;
+  }
+
+  .history thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .history tr {
+    padding-block: 0.875rem;
+  }
+
+  .history td {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: 0.25rem 0.5rem;
+    padding: 0.375rem 0;
+    justify-items: end;
+    text-align: right;
+  }
+
+  .history td::before {
+    content: attr(data-label);
+    justify-self: start;
+    color: #526477;
+    font: 500 0.8125rem/1.5 var(--font-plus-jakarta-sans), sans-serif;
+  }
+
+  .history td > :nth-child(n + 2) {
+    grid-column: 2;
+  }
+}

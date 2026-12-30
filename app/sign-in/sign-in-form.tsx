@@ -150,7 +150,7 @@ export function SignInForm() {
 
       if (isPurchaseIntent && productParam) {
         router.push(
-          `/products?app=${encodeURIComponent(productParam)}&checkout=1`
+          `/checkout?product=${encodeURIComponent(productParam)}`
         );
         router.refresh();
         return;

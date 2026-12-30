@@ -33,15 +33,8 @@ export function SellerOnboardingModal({
   const user = authContext.user!;
   const existingProfile = authContext.sellerProfile;
 
-  // Step state for customer without profile (intro -> form) or rejected (feedback -> form)
+  // Rejected applicants can switch between feedback and reapplication.
   const [showApplicationForm, setShowApplicationForm] = useState(false);
-
-  // Email verification state
-  const [verifyTokenInput, setVerifyTokenInput] = useState("");
-  const [devTokenNotice, setDevTokenNotice] = useState<string | null>(null);
-  const [verifyBusy, setVerifyBusy] = useState(false);
-  const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
-  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   // Seller application form state (auto-populated from user account or existing rejected profile)
   const defaultPublisher =
@@ -92,86 +85,6 @@ export function SellerOnboardingModal({
     };
   }, [onClose, submitting]);
 
-  async function refreshMe() {
-    const res = await fetch("/api/auth/me", { cache: "no-store" });
-    if (res.ok) {
-      const next = (await res.json()) as ClientAuthContext;
-      onAuthRefreshed(next);
-      return next;
-    }
-    return null;
-  }
-
-  async function handleRequestVerification() {
-    setVerifyBusy(true);
-    setVerifyError(null);
-    setVerifyMessage(null);
-    try {
-      const res = await fetch("/api/auth/verify-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "request" }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        emailApiConfigured?: boolean;
-        delivered?: boolean;
-        verificationToken?: string;
-        alreadyVerified?: boolean;
-        error?: string;
-      };
-      if (!res.ok) {
-        setVerifyError(data.error || "Unable to issue verification token.");
-        return;
-      }
-      if (data.alreadyVerified) {
-        await refreshMe();
-        return;
-      }
-      if (data.emailApiConfigured) {
-        setVerifyMessage(
-          `A verification code has been sent to ${user.email}. Paste it below to verify.`
-        );
-      } else if (data.verificationToken) {
-        setDevTokenNotice(data.verificationToken);
-        setVerifyTokenInput(data.verificationToken);
-        setVerifyMessage(
-          "No outbound JSON email API is configured in this environment yet. Use the local verification code below to confirm your email."
-        );
-      }
-    } catch {
-      setVerifyError("Network error while requesting verification.");
-    } finally {
-      setVerifyBusy(false);
-    }
-  }
-
-  async function handleConfirmVerification(
-    event: React.FormEvent<HTMLFormElement>
-  ) {
-    event.preventDefault();
-    setVerifyBusy(true);
-    setVerifyError(null);
-    try {
-      const res = await fetch("/api/auth/verify-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: verifyTokenInput.trim() }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setVerifyError(data.error || "Invalid or expired verification token.");
-        return;
-      }
-      setDevTokenNotice(null);
-      setVerifyTokenInput("");
-      await refreshMe();
-    } catch {
-      setVerifyError("Network error while verifying email.");
-    } finally {
-      setVerifyBusy(false);
-    }
-  }
-
   async function handleApplySubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -213,12 +126,12 @@ export function SellerOnboardingModal({
       };
 
       if (!response.ok || !data.sellerProfile) {
-        setError(data.error || "Unable to submit seller application.");
+        setError(data.error || "Unable to submit publisher application.");
         return;
       }
 
       setShowApplicationForm(false);
-      await refreshMe();
+      onAuthRefreshed({ ...authContext, sellerProfile: data.sellerProfile });
     } catch {
       setError("Network error while submitting your application.");
     } finally {
@@ -246,22 +159,17 @@ export function SellerOnboardingModal({
         {/* Top bar */}
         <div className="flex items-start justify-between gap-4 border-b border-[#e8eff6] bg-white px-5 py-4 sm:px-7">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#3876a8]">
-              VisualSec Marketplace Publisher
-            </p>
             <h2
               id="seller-onboarding-title"
               className="mt-0.5 text-lg font-semibold tracking-[-0.025em] text-[#00234b] sm:text-xl"
             >
               {status === "pending"
-                ? "Seller Application Status"
+                ? "Publisher Application Status"
                 : status === "suspended"
                 ? "Submission Restricted"
                 : status === "rejected" && !showApplicationForm
                 ? "Application Feedback"
-                : showApplicationForm
-                ? "Seller Application"
-                : "Become a Seller"}
+                : "Publisher application"}
             </h2>
           </div>
 
@@ -269,7 +177,7 @@ export function SellerOnboardingModal({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            aria-label="Close seller dialog"
+            aria-label="Close publisher dialog"
             className="inline-flex size-8 items-center justify-center rounded-lg text-[#526477] transition-colors hover:bg-[#edf3f9] hover:text-[#00234b]"
           >
             <svg
@@ -302,12 +210,12 @@ export function SellerOnboardingModal({
                   </span>
                 </div>
                 <h3 className="mt-3 text-base font-semibold text-[#00234b]">
-                  Your seller application is under review.
+                  Application submitted for review.
                 </h3>
                 <p className="mt-1.5 text-sm leading-6 text-[#526477]">
                   Our VisualSec team reviews every publisher profile
                   before enabling software submissions. You will be able to
-                  submit products as soon as your account is approved.
+                  submit software from My Account once approved. Return here to check your status.
                 </p>
               </div>
 
@@ -364,7 +272,7 @@ export function SellerOnboardingModal({
                   Account Suspended
                 </span>
                 <h3 className="mt-3 text-base font-semibold text-rose-950">
-                  Product submissions are currently restricted for your seller
+                  Product submissions are currently restricted for your publisher
                   account.
                 </h3>
                 {existingProfile.reviewFeedback ? (
@@ -374,7 +282,7 @@ export function SellerOnboardingModal({
                   </p>
                 ) : null}
                 <p className="mt-3 text-sm leading-6 text-rose-900/85">
-                  Please contact VisualSec support to resolve your seller
+                  Please contact VisualSec support to resolve your publisher
                   status before submitting new products.
                 </p>
               </div>
@@ -403,7 +311,7 @@ export function SellerOnboardingModal({
                   Application Rejected
                 </span>
                 <h3 className="mt-3 text-base font-semibold text-[#00234b]">
-                  Your previous seller application was not approved.
+                  Your previous publisher application was not approved.
                 </h3>
                 {existingProfile.reviewFeedback ? (
                   <div className="mt-3 rounded-xl border border-rose-200 bg-white p-3.5 text-sm leading-6 text-[#2d455e]">
@@ -435,152 +343,13 @@ export function SellerOnboardingModal({
                 </button>
               </div>
             </div>
-          ) : !showApplicationForm ? (
-            /* Case D: Regular Authenticated Customer -> Become a Seller Intro */
-            <div className="space-y-6">
-              <div className="rounded-2xl border border-[#dce6f0] bg-[linear-gradient(135deg,#f3f8fe,#ffffff)] p-6">
-                <div className="flex size-12 items-center justify-center rounded-2xl bg-[linear-gradient(145deg,#0b3a6e,#00234b)] text-white shadow-sm">
-                  <svg
-                    className="size-6"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 2 2 7l10 5 10-5-10-5Z" />
-                    <path d="m2 17 10 5 10-5" />
-                    <path d="m2 12 10 5 10-5" />
-                  </svg>
-                </div>
-                <h3 className="mt-4 text-xl font-semibold tracking-[-0.025em] text-[#00234b]">
-                  Become a Seller
-                </h3>
-                <p className="mt-2.5 text-sm leading-7 text-[#465f77]">
-                  Share your software with businesses, developers, and
-                  technology professionals through the VisualSec
-                  platform.
-                </p>
-                <p className="mt-2 text-sm leading-7 text-[#465f77]">
-                  Submit your products, manage software releases, and reach
-                  potential customers through our growing software marketplace.
-                </p>
-
-                <ul className="mt-4 grid gap-2 border-t border-[#e5eef6] pt-4 text-xs text-[#2d455e] sm:grid-cols-2">
-                  <li className="flex items-center gap-2">
-                    <span className="size-1.5 rounded-full bg-[#3876a8]" />
-                    Moderated marketplace quality &amp; trust
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="size-1.5 rounded-full bg-[#3876a8]" />
-                    Quarantined security verification for builds
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="size-1.5 rounded-full bg-[#3876a8]" />
-                    Free or paid licensing models supported
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span className="size-1.5 rounded-full bg-[#3876a8]" />
-                    Dedicated third-party publisher attribution
-                  </li>
-                </ul>
-              </div>
-
-              {/* Email verification gate when unverified */}
-              {!authContext.emailVerified ? (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50/75 p-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">
-                    Step 1: Verify Your Email Address
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-amber-900/90">
-                    Before applying as a seller, confirm your account email (
-                    <span className="font-semibold">{user.email}</span>).
-                  </p>
-
-                  {verifyError ? (
-                    <p role="alert" className="mt-2 text-xs font-medium text-rose-700">
-                      {verifyError}
-                    </p>
-                  ) : null}
-                  {verifyMessage ? (
-                    <p className="mt-2 text-xs leading-5 text-[#00234b]">
-                      {verifyMessage}
-                    </p>
-                  ) : null}
-                  {devTokenNotice ? (
-                    <p className="mt-2 break-all rounded-lg border border-amber-200 bg-white px-3 py-2 font-mono text-[11px] text-[#00234b]">
-                      Token: {devTokenNotice}
-                    </p>
-                  ) : null}
-
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleRequestVerification}
-                      disabled={verifyBusy}
-                      className="rounded-xl bg-[#00234b] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#154775] disabled:opacity-60"
-                    >
-                      {verifyBusy ? "Generating..." : "Send Verification Token"}
-                    </button>
-                  </div>
-
-                  <form
-                    onSubmit={handleConfirmVerification}
-                    className="mt-3 flex flex-col gap-2 sm:flex-row"
-                  >
-                    <input
-                      type="text"
-                      value={verifyTokenInput}
-                      onChange={(e) => setVerifyTokenInput(e.target.value)}
-                      placeholder="Paste 64-character verification token"
-                      className="flex-1 rounded-xl border border-amber-300 bg-white px-3 py-2 font-mono text-xs text-[#00234b] focus:border-[#245e91] focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={verifyBusy || !verifyTokenInput.trim()}
-                      className="rounded-xl bg-[#0d6b4b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#09553b] disabled:opacity-50"
-                    >
-                      Verify Email
-                    </button>
-                  </form>
-                </div>
-              ) : null}
-
-              <div className="flex flex-wrap items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="inline-flex min-h-11 items-center rounded-xl border border-[#d6e2ee] bg-white px-4 py-2 text-sm font-semibold text-[#3c546e] hover:bg-[#f4f8fc]"
-                >
-                  Not Now
-                </button>
-                <button
-                  type="button"
-                  disabled={!authContext.emailVerified}
-                  onClick={() => setShowApplicationForm(true)}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#00234b] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#154775] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Become a Seller
-                  <svg
-                    className="size-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M5 12h14m-6-6 6 6-6 6" />
-                  </svg>
-                </button>
-              </div>
-            </div>
           ) : (
-            /* Case E: Seller Application Form */
             <form onSubmit={handleApplySubmit} className="space-y-4">
+              <p className="rounded-lg bg-blue-50 p-4 text-sm leading-6 text-[#1d3958]">
+                Apply to publish software on VisualSec. Once our team approves your
+                application, open Publisher in My Account to submit software and
+                track reviews. Each release is reviewed separately.
+              </p>
               {error ? (
                 <div
                   role="alert"
@@ -776,18 +545,18 @@ export function SellerOnboardingModal({
               <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowApplicationForm(false)}
+                  onClick={status === "rejected" ? () => setShowApplicationForm(false) : onClose}
                   disabled={submitting}
                   className="inline-flex min-h-10 items-center rounded-xl border border-[#d6e2ee] bg-white px-4 py-2 text-sm font-semibold text-[#3c546e] hover:bg-[#f4f8fc]"
                 >
-                  Back
+                  {status === "rejected" ? "Back" : "Cancel"}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
                   className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#00234b] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#154775] disabled:opacity-60"
                 >
-                  {submitting ? "Submitting..." : "Submit Seller Application"}
+                  {submitting ? "Submitting..." : "Submit Publisher Application"}
                 </button>
               </div>
             </form>

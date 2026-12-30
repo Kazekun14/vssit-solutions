@@ -135,14 +135,25 @@ export function ProductsStore({
   );
 
   const redirectToPurchaseSignIn = useCallback(
-    (slug: string) => {
-      const returnTo = `/products?app=${encodeURIComponent(slug)}&checkout=1`;
+    (slug: string, mode?: "pending" | "renew" | "additional") => {
+      const checkoutParams = new URLSearchParams({ product: slug });
+      if (mode) checkoutParams.set("mode", mode);
+      const returnTo = `/checkout?${checkoutParams.toString()}`;
       const params = new URLSearchParams({
         intent: "purchase",
         product: slug,
         redirect: returnTo,
       });
       router.push(`/sign-in?${params.toString()}`);
+    },
+    [router]
+  );
+
+  const navigateToCheckout = useCallback(
+    (slug: string, mode?: "pending" | "renew" | "additional") => {
+      const checkoutParams = new URLSearchParams({ product: slug });
+      if (mode) checkoutParams.set("mode", mode);
+      router.push(`/checkout?${checkoutParams.toString()}`);
     },
     [router]
   );
@@ -552,47 +563,24 @@ export function ProductsStore({
     product: StoreProduct,
     action: ProductDetailAction
   ) {
+    const mode =
+      action === "view_pending"
+        ? "pending"
+        : action === "renew"
+          ? "renew"
+          : action === "additional_license"
+            ? "additional"
+            : undefined;
+
     if (!authContext.user) {
-      redirectToPurchaseSignIn(product.slug);
+      redirectToPurchaseSignIn(product.slug, mode);
       return;
     }
 
     const ent = entitlements[product.id] ?? null;
 
-    if (action === "view_pending") {
-      setCheckoutTarget({
-        product,
-        existingPendingOrder: ent?.latestOrder ?? null,
-      });
-      return;
-    }
-
-    if (action === "retry_payment") {
-      setCheckoutTarget({
-        product,
-        existingPendingOrder: null,
-      });
-      return;
-    }
-
-    if (action === "renew") {
-      setCheckoutTarget({
-        product,
-        isRenewal: true,
-      });
-      return;
-    }
-
-    if (action === "additional_license") {
-      setCheckoutTarget({
-        product,
-        additionalLicense: true,
-      });
-      return;
-    }
-
-    // Default "purchase": prevent accidental duplicate purchase for single-license products
     if (
+      action === "purchase" &&
       (ent?.state === "purchased" || ent?.state === "update_available") &&
       !ent.canPurchaseAdditional
     ) {
@@ -600,7 +588,7 @@ export function ProductsStore({
       return;
     }
 
-    setCheckoutTarget({ product });
+    navigateToCheckout(product.slug, mode);
   }
 
   function handleOrderStateChanged(payload: {
@@ -2113,7 +2101,15 @@ export function ProductsStore({
                   <span>
                     {checkingSubmitAccess
                       ? "Checking access..."
-                      : "Become a Publisher"}
+                      : authContext.isApprovedSeller || authContext.isAdmin
+                        ? "Submit Software"
+                        : authContext.sellerProfile?.status === "pending"
+                          ? "Application Pending"
+                          : authContext.sellerProfile?.status === "rejected"
+                            ? "View Application"
+                            : authContext.sellerProfile?.status === "suspended"
+                              ? "Publishing Suspended"
+                              : "Become a Publisher"}
                   </span>
                   {!checkingSubmitAccess ? (
                     <svg

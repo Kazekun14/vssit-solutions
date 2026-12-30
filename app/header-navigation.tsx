@@ -26,6 +26,8 @@ export function HeaderNavigation() {
     pathname.startsWith("/sign-up/") ||
     pathname === "/sign-in" ||
     pathname.startsWith("/sign-in/");
+  const isCheckoutPage =
+    pathname === "/checkout" || pathname.startsWith("/checkout/");
 
   return (
     <header
@@ -37,9 +39,10 @@ export function HeaderNavigation() {
               isContactPage ||
               isFaqsPage ||
               isTermsPage ||
-              isPrivacyPage
+              isPrivacyPage ||
+              pathname === "/account"
             ? "bg-[#EEF4FC]"
-            : isAuthPage
+            : isAuthPage || isCheckoutPage
               ? "header-on-white bg-white"
               : ""
       }`}
@@ -165,7 +168,7 @@ function Navigation({ pathname }: { pathname: string }) {
 
   const sellerMenuItem = (() => {
     if (!authCtx) {
-      return { label: "Become a Seller", href: "/products?action=submit" };
+      return null;
     }
     if (authCtx.isAdmin) {
       return { label: "Admin Moderation", href: "/products?action=admin" };
@@ -191,7 +194,7 @@ function Navigation({ pathname }: { pathname: string }) {
         href: "/products?action=submit",
       };
     }
-    return { label: "Become a Seller", href: "/products?action=submit" };
+    return null;
   })();
 
   const initials = user
@@ -206,6 +209,7 @@ function Navigation({ pathname }: { pathname: string }) {
         if (event.key === "Escape") {
           if (accountMenuOpen) {
             setAccountMenuOpen(false);
+            accountMenuRef.current?.querySelector("button")?.focus();
           } else if (open) {
             setOpen(false);
             menuButton.current?.focus();
@@ -267,7 +271,7 @@ function Navigation({ pathname }: { pathname: string }) {
           id="main-menu"
           className={`${
             open ? "flex" : "hidden"
-          } absolute inset-x-0 top-full flex-col gap-3 border-b border-black/10 bg-white/95 p-4 shadow-lg backdrop-blur-md lg:contents`}
+          } absolute inset-x-0 top-full max-lg:max-h-[calc(100dvh-5rem)] max-lg:overflow-y-auto flex-col gap-3 border-b border-black/10 bg-white/95 p-4 shadow-lg backdrop-blur-md lg:contents`}
           onClick={(event) => {
             if ((event.target as HTMLElement).closest("a")) {
               setOpen(false);
@@ -311,13 +315,12 @@ function Navigation({ pathname }: { pathname: string }) {
                   type="button"
                   onClick={() => setAccountMenuOpen((prev) => !prev)}
                   aria-expanded={accountMenuOpen}
-                  aria-haspopup="menu"
-                  className="inline-flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-lg border border-black/15 bg-black/5 px-3 py-1.5 text-sm font-semibold text-black transition-colors hover:bg-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black lg:w-auto"
+                  className="inline-flex w-full cursor-pointer items-center justify-between gap-3 rounded-full border border-[#dce5ef] bg-white py-1 pl-1 pr-3 text-sm font-semibold text-[#00234b] transition-colors hover:border-[#a9c9f5] focus-visible:outline-2 focus-visible:outline-[#0064e0] aria-expanded:border-[#a9c9f5] aria-expanded:ring-2 aria-expanded:ring-blue-100 lg:w-auto"
                 >
                   <span className="inline-flex items-center gap-2">
                     <span
                       aria-hidden="true"
-                      className="inline-flex size-6 items-center justify-center rounded-full bg-black text-[11px] font-bold text-white"
+                      className="inline-flex size-8 items-center justify-center rounded-full bg-[#0064e0] text-[11px] font-bold text-white"
                     >
                       {initials}
                     </span>
@@ -341,66 +344,52 @@ function Navigation({ pathname }: { pathname: string }) {
 
                 {accountMenuOpen ? (
                   <div
-                    role="menu"
-                    aria-label="My Account menu"
-                    className="mt-2 w-full overflow-hidden rounded-2xl border border-[#d7e3ef] bg-white py-1.5 text-[#00234b] shadow-[0_20px_48px_-16px_rgba(0,23,51,0.4)] lg:absolute lg:right-0 lg:top-full lg:mt-2 lg:w-64"
+                    className="mt-2 w-full rounded-2xl border border-[#e3eaf2] bg-white p-2 text-[13px] font-medium leading-5 text-[#334860] lg:absolute lg:right-0 lg:top-full lg:mt-3 lg:max-h-[calc(100dvh-6rem)] lg:w-[304px] lg:overflow-y-auto lg:shadow-[0_12px_36px_-10px_rgba(0,35,75,0.18)]"
                   >
-                    <div className="border-b border-[#ebf1f7] px-4 py-2.5">
-                      <p className="truncate text-sm font-semibold text-[#00234b]">
-                        {user.firstName} {user.lastName}
-                      </p>
-                      <p className="truncate text-xs text-[#60758c]">
-                        {user.email}
-                      </p>
-                    </div>
-
-                    <div className="py-1">
-                      {[
-                        { label: "My Profile", href: "/account?tab=profile" },
-                        { label: "My Products", href: "/account?tab=products" },
-                        { label: "My Licenses", href: "/account?tab=licenses" },
-                        { label: "Downloads", href: "/account?tab=downloads" },
-                        {
-                          label: "Order History",
-                          href: "/account?tab=orders",
-                        },
-                      ].map((item) => (
+                    <Link
+                      href="/account?tab=profile"
+                      aria-label="My Profile"
+                      className="group mb-2 flex items-center gap-3 rounded-xl bg-[#f1f6fd] p-3 hover:bg-[#e6f0ff] focus-visible:outline-[#0064e0]"
+                    >
+                      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-[#00234b] text-sm font-semibold text-white">
+                        {initials}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-[#00234b]">
+                          {user.firstName} {user.lastName}
+                        </span>
+                        <span className="block truncate text-xs text-[#526477]" title={user.email}>
+                          {user.email}
+                        </span>
+                        <span className="mt-1 block text-xs font-semibold text-[#0064e0] group-hover:underline">View profile</span>
+                      </span>
+                    </Link>
+                    {[
+                      { label: "My Products", href: "/account?tab=products", path: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z" },
+                      { label: "My Licenses", href: "/account?tab=licenses", path: "M9 12a6.5 6.5 0 1 1 3 3l-2 2H7v3H3v-2z M16 8h.1" },
+                      { label: "Downloads", href: "/account?tab=downloads", path: "M12 3v12m-5-5 5 5 5-5 M4 16v4h16v-4" },
+                      { label: "Order History", href: "/account?tab=orders", path: "M5 3h14v18l-4-2-3 2-3-2-4 2z M9 8h6M9 12h5" },
+                      ...(sellerMenuItem ? [{ ...sellerMenuItem, path: "M3 10l2-7h14l2 7a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0 M5 13v8h14v-8 M10 21v-5h4v5", divider: true }] : []),
+                      { label: "Account Settings", href: "/account?tab=settings", path: "M3 7h4m4 0h10M3 17h10m4 0h4 M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0" },
+                    ].map((item) => (
+                      <div key={item.href} className={"divider" in item ? "mt-2 border-t border-[#eaf0f7] pt-2" : undefined}>
                         <Link
-                          key={item.label}
-                          role="menuitem"
                           href={item.href}
-                          className="block px-4 py-2 text-xs font-semibold text-[#1d3958] transition-colors hover:bg-[#f2f7fd] hover:text-[#00234b]"
+                          className="flex min-h-11 items-center gap-3 rounded-lg px-3 transition-colors hover:bg-[#f1f6fd] hover:text-[#0064e0] focus-visible:outline-[#0064e0] lg:min-h-10"
                         >
+                          <MenuIcon path={item.path} />
                           {item.label}
                         </Link>
-                      ))}
-                    </div>
-
-                    <div className="border-t border-[#ebf1f7] py-1">
-                      <Link
-                        role="menuitem"
-                        href={sellerMenuItem.href}
-                        className="block px-4 py-2 text-xs font-semibold text-[#245e91] transition-colors hover:bg-[#f2f7fd] hover:text-[#00234b]"
-                      >
-                        {sellerMenuItem.label}
-                      </Link>
-                      <Link
-                        role="menuitem"
-                        href="/account?tab=settings"
-                        className="block px-4 py-2 text-xs font-semibold text-[#1d3958] transition-colors hover:bg-[#f2f7fd] hover:text-[#00234b]"
-                      >
-                        Account Settings
-                      </Link>
-                    </div>
-
-                    <div className="border-t border-[#ebf1f7] pt-1">
+                      </div>
+                    ))}
+                    <div className="mt-2 border-t border-[#eaf0f7] pt-2">
                       <button
                         type="button"
-                        role="menuitem"
                         onClick={handleSignOut}
                         disabled={signingOut}
-                        className="block w-full cursor-pointer px-4 py-2 text-left text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50"
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg px-3 text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50 lg:min-h-10"
                       >
+                        <MenuIcon path="M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5" />
                         {signingOut ? "Signing out..." : "Sign Out"}
                       </button>
                     </div>
@@ -427,5 +416,14 @@ function Navigation({ pathname }: { pathname: string }) {
         </div>
       </div>
     </nav>
+  );
+}
+
+function MenuIcon({ path }: { path: string }) {
+  return (
+    <svg aria-hidden="true" className="size-[18px] shrink-0" viewBox="0 0 24 24"
+      fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+      <path d={path} />
+    </svg>
   );
 }

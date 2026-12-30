@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PublicNavigation } from "./public-navigation";
 import { PageMotion } from "./page-motion";
 import { HeaderNavigation } from "./header-navigation";
 import { FooterNavigation } from "./footer-navigation";
@@ -37,10 +38,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <div className="ambient-background" aria-hidden="true" />
         <div className="site-content">
           <div className="flex min-h-screen flex-col font-sans leading-normal text-[#212529]">
-            <HeaderNavigation />
+            <PublicNavigation><HeaderNavigation /></PublicNavigation>
             <NavigationScrollReset />
             <PageMotion>{children}</PageMotion>
-            <FooterNavigation />
+            <PublicNavigation><FooterNavigation /></PublicNavigation>
           </div>
         </div>
       </body>

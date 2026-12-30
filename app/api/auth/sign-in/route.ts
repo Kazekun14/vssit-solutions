@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit";
-import { authenticateUser, createUserSession } from "@/lib/auth";
+import { authenticateUser, createUserSession, getUserRoles } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { attachSessionCookie } from "@/lib/session-cookie";
 
@@ -18,6 +18,7 @@ export async function POST(request: Request) {
       email?: unknown;
       password?: unknown;
       rememberMe?: unknown;
+      teamLogin?: boolean;
     } | null;
 
     if (!body) {
@@ -48,7 +49,10 @@ export async function POST(request: Request) {
     }
 
     const user = await authenticateUser(email, password);
-    if (!user) {
+    const teamLogin = body.teamLogin === true;
+    if (!user || (teamLogin && !(await getUserRoles(user.id)).some(role =>
+      role === "staff" || role === "admin" || role === "superadmin"
+    ))) {
       await writeAuditLog({
         actorUserId: null,
         action: "auth.sign_in_failed",
@@ -62,10 +66,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const session = await createUserSession(user.id, { rememberMe });
+    const session = await createUserSession(user.id, teamLogin ? { teamLogin, days: 1 / 3 } : { rememberMe });
     await writeAuditLog({
       actorUserId: user.id,
-      action: "auth.sign_in_succeeded",
+      action: teamLogin ? "admin.login" : "auth.sign_in_succeeded",
       targetType: "user",
       targetId: user.id,
       ipAddress,

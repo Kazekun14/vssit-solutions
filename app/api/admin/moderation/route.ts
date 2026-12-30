@@ -1,6 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import { getRecentAuditLogs } from "@/lib/audit";
-import { getRequestAuthContext } from "@/lib/rbac";
+import { marketplaceContext } from "@/lib/team";
 import {
   getAllProductsForAdmin,
   getAllSellerApplicationsForAdmin,
@@ -9,7 +9,7 @@ import {
 export async function GET(request: Request) {
   await connection();
 
-  const ctx = await getRequestAuthContext(request);
+  const ctx = await marketplaceContext(request);
   if (!ctx.user) {
     return NextResponse.json(
       { error: "Authentication required." },

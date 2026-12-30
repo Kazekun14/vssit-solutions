@@ -3,11 +3,8 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import Link from "../../top-navigation-link";
-import {
-  allArticles,
-  getArticleBySlug,
-  getRelatedArticles,
-} from "@/lib/blog";
+import { allArticles } from "@/lib/blog";
+import { publicArticles } from "@/lib/editorial";
 import { ShareButtons } from "../_components/share-buttons";
 import { RelatedArticles } from "../_components/related-articles";
 
@@ -19,7 +16,8 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const posts = await publicArticles();
+  const article = posts.find(post => post.slug === slug);
   if (!article) notFound();
 
   return {
@@ -59,10 +57,11 @@ export default function BlogArticlePage({ params }: Props) {
 
 async function BlogArticleContent({ params }: Props) {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const posts = await publicArticles();
+  const article = posts.find(post => post.slug === slug);
   if (!article) notFound();
 
-  const related = getRelatedArticles(article.slug, 3);
+  const related = posts.filter(post => post.slug !== slug).sort((a,b) => Number(b.category === article.category) - Number(a.category === article.category)).slice(0,3);
 
   const structuredData = {
     "@context": "https://schema.org",
@@ -85,7 +84,7 @@ async function BlogArticleContent({ params }: Props) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
       />
 
       <div className="mx-auto max-w-[1120px]">

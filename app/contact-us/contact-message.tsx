@@ -1,9 +1,14 @@
+"use client";
+
+import { useState } from "react";
+
 const inputClass =
   "mt-1.5 h-11 w-full rounded border border-[#333333]/25 bg-white px-3.5 text-sm font-medium text-[#333333] transition-[border-color,box-shadow] placeholder:text-[#333333]/40 hover:border-[#333333]/50 focus:border-[#0064e0] focus:outline-none focus:ring-2 focus:ring-[#0064e0]/15";
 
 const labelClass = "block text-sm font-semibold text-[#333333]";
 
 export function ContactMessage() {
+  const [status, setStatus] = useState("");
   return (
     <section
       id="message-form"
@@ -22,7 +27,21 @@ export function ContactMessage() {
       </p>
 
       <form
-        action="https://formspree.io/f/mjkrrkqw"
+        action="/api/contact"
+        onSubmit={async event => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          setStatus("Sending…");
+          try {
+            const response = await fetch(form.action, { method: "POST", body: new FormData(form) });
+            if (response.ok) {
+              form.reset();
+              setStatus("Thank you. Your message has reached the VisualSec team.");
+            } else {
+              setStatus(response.status === 429 ? "Please wait before sending another message." : "Unable to send. Check your details and try again.");
+            }
+          } catch { setStatus("Connection failed. Please try again."); }
+        }}
         method="POST"
         className="mt-7 space-y-5"
       >
@@ -114,12 +133,13 @@ export function ContactMessage() {
 
         <div className="pt-1">
           <button
-            type="submit"
+            type="submit" disabled={status === "Sending…"}
             className="inline-flex h-12 w-full cursor-pointer items-center justify-center rounded bg-[#0064e0] px-7 text-base font-semibold text-white transition-colors hover:bg-[#0052b8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0064e0] sm:w-auto"
           >
             Send message
           </button>
         </div>
+        <p role="status">{status}</p>
       </form>
     </section>
   );

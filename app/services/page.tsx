@@ -1,3 +1,4 @@
+import { PageCopy } from "@/app/page-copy";
 import type { Metadata } from "next";
 import Link from "../top-navigation-link";
 
@@ -526,14 +527,8 @@ export default function ServicesPage() {
             <h1
               id="services-hero-heading"
               className="mt-3 text-[28px] font-semibold leading-[36px] tracking-[-0.02em] text-[#333333] md:text-[36px] md:leading-[46px] lg:text-[42px] lg:leading-[52px] [text-wrap:balance]"
-            >
-              Network infrastructure, digital broadcasting, and software built to scale.
-            </h1>
-            <p className="mx-auto mt-4 max-w-[640px] text-sm font-medium leading-6 text-[#526477] sm:text-base sm:leading-[26px]">
-              From GPON, DOCSIS, and BGP network consultancy to turnkey IPTV
-              headends and custom ISP software, VisualSec helps operators and
-              enterprises deploy reliable systems with clarity.
-            </p>
+            ><PageCopy page="services" field="title" /></h1>
+            <p className="mx-auto mt-4 max-w-[640px] text-sm font-medium leading-6 text-[#526477] sm:text-base sm:leading-[26px]"><PageCopy page="services" field="intro" /></p>
 
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <Link

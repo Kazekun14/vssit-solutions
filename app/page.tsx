@@ -1,3 +1,4 @@
+import { PageCopy } from "@/app/page-copy";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -22,14 +23,9 @@ return (<main className="shrink-0">
             Visual Security System Information Technology Solutions
         </p>
 
-        <h1 id="hero-heading" data-motion="up" data-motion-hero data-stagger="1" className="mt-5 text-[28px] font-semibold leading-[36px] tracking-[-0.02em] text-[#333333] xl:text-[44px] xl:leading-[58px] [text-wrap:balance]">
-            Discover and publish trusted{" "}
-            <br className="hidden sm:inline" />ISP &amp; security software
-        </h1>
+        <h1 id="hero-heading" data-motion="up" data-motion-hero data-stagger="1" className="mt-5 text-[28px] font-semibold leading-[36px] tracking-[-0.02em] text-[#333333] xl:text-[44px] xl:leading-[58px] [text-wrap:balance]"><PageCopy page="home" field="title" /></h1>
 
-        <p data-motion="up" data-motion-hero data-stagger="2" className="mt-4 max-w-[580px] text-base font-medium leading-[26px] text-[#333333]/75">
-            VisualSec brings together our engineering team and verified developers to distribute secure DNS, IPTV, and network automation software.
-        </p>
+        <p data-motion="up" data-motion-hero data-stagger="2" className="mt-4 max-w-[580px] text-base font-medium leading-[26px] text-[#333333]/75"><PageCopy page="home" field="intro" /></p>
 
         <div data-motion="up" data-motion-hero data-stagger="3" className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link className="group inline-flex h-12 items-center justify-center gap-2 rounded bg-[#0064e0] px-6 text-base font-semibold leading-[26px] text-white transition-colors duration-200 hover:bg-[#0052b8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0064e0] motion-reduce:transition-none" href="/products">

@@ -1,3 +1,4 @@
+import { PageCopy } from "@/app/page-copy";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "../top-navigation-link";
@@ -144,16 +145,8 @@ export default function AboutPage() {
               <h1
                 id="about-hero-heading"
                 className="mt-3 text-[30px] font-semibold leading-[38px] tracking-[-0.02em] text-[#333333] sm:text-[38px] sm:leading-[48px] lg:text-[46px] lg:leading-[56px] [text-wrap:balance]"
-              >
-                Empowering networks through intelligent, reliable solutions.
-              </h1>
-              <p className="mt-5 max-w-[660px] text-base leading-7 text-[#526477] sm:text-lg sm:leading-8">
-                At VisualSec, our mission is to simplify and
-                secure the digital infrastructure of ISPs, enterprises, and
-                communities. We believe advanced network systems, automation
-                tools, and digital platforms should be accessible, reliable, and
-                built for long-term resilience—smart, fast, and secure.
-              </p>
+              ><PageCopy page="about-us" field="title" /></h1>
+              <p className="mt-5 max-w-[660px] text-base leading-7 text-[#526477] sm:text-lg sm:leading-8"><PageCopy page="about-us" field="intro" /></p>
 
               {/* Quick Section Links (Zocdoc About Sub-navigation Pattern) */}
               <nav

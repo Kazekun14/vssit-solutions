@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getUserBySessionToken, getUserRoles, type PublicUser } from "./auth";
+import { hashToken } from "./token-hash";
 import { getDb } from "./db";
 import {
   extractSessionTokenFromRequest,
@@ -102,7 +103,11 @@ export async function getAuthContextFromToken(
 
   const sellerProfile =
     profileRes.rows.length > 0 ? mapSellerProfileRow(profileRes.rows[0]) : null;
-  const isAdmin = roles.includes("admin");
+  const isAdmin = (roles.includes("superadmin") || roles.includes("admin")) &&
+    (await db.query(
+      "SELECT 1 FROM user_sessions WHERE token_hash=$1 AND user_id=$2 AND team_login AND expires_at>now()",
+      [hashToken(rawToken as string), user.id]
+    )).rowCount === 1;
   const isApprovedSeller =
     roles.includes("seller") && sellerProfile?.status === "approved";
 

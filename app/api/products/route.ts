@@ -6,7 +6,7 @@ import {
   type StoredSoftwareArtifact,
 } from "@/lib/file-security";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { getRequestAuthContext } from "@/lib/rbac";
+import { marketplaceContext } from "@/lib/team";
 import {
   createMarketplaceProduct,
   findUniqueSlug,
@@ -144,7 +144,7 @@ export async function POST(request: Request) {
 
   try {
     // 1. Server-side Authentication & RBAC Enforcement
-    const ctx = await getRequestAuthContext(request);
+    const ctx = await marketplaceContext(request);
     if (!ctx.user) {
       return NextResponse.json(
         { error: "Sign in is required to submit a product." },
@@ -158,16 +158,6 @@ export async function POST(request: Request) {
           error:
             "An approved seller account or administrator role is required to submit products.",
           code: "SELLER_APPROVAL_REQUIRED",
-        },
-        { status: 403 }
-      );
-    }
-
-    if (!ctx.isAdmin && !ctx.emailVerified) {
-      return NextResponse.json(
-        {
-          error: "Please verify your email address before submitting products.",
-          code: "EMAIL_NOT_VERIFIED",
         },
         { status: 403 }
       );

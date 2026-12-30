@@ -1,4 +1,5 @@
 import "server-only";
+import { hashToken } from "./token-hash";
 
 import crypto from "node:crypto";
 import { promisify } from "node:util";
@@ -18,10 +19,6 @@ export interface PublicUser {
   contactNo: string;
   emailVerifiedAt: string | null;
   createdAt: string;
-}
-
-function hashToken(rawToken: string): string {
-  return crypto.createHash("sha256").update(rawToken).digest("hex");
 }
 
 function mapPublicUser(row: Record<string, unknown>): PublicUser {
@@ -154,7 +151,9 @@ export async function getUserRoles(userId: number): Promise<RoleName[]> {
     if (
       row.name === "customer" ||
       row.name === "seller" ||
-      row.name === "admin"
+      row.name === "admin" ||
+      row.name === "staff" ||
+      row.name === "superadmin"
     ) {
       roles.push(row.name);
     }
@@ -343,7 +342,7 @@ export async function authenticateUser(
     `SELECT id, first_name, last_name, email, password_hash,
             company_organization, contact_no, email_verified_at, created_at
      FROM users
-     WHERE LOWER(email) = $1
+     WHERE LOWER(email) = $1 AND disabled_at IS NULL
      LIMIT 1`,
     [normalizedEmail]
   );
@@ -359,7 +358,7 @@ export async function authenticateUser(
 
 export async function createUserSession(
   userId: number,
-  options?: { rememberMe?: boolean; days?: number }
+  options?: { rememberMe?: boolean; days?: number; teamLogin?: boolean }
 ): Promise<{ rawToken: string; maxAgeSeconds: number }> {
   await ensureUsersSchema();
   const db = getDb();
@@ -372,9 +371,9 @@ export async function createUserSession(
 
   await db.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
   await db.query(
-    `INSERT INTO user_sessions (user_id, token_hash, expires_at)
-     VALUES ($1, $2, $3)`,
-    [userId, tokenHash, expiresAt.toISOString()]
+    `INSERT INTO user_sessions (user_id, token_hash, expires_at, team_login)
+     VALUES ($1, $2, $3, $4)`,
+    [userId, tokenHash, expiresAt.toISOString(), options?.teamLogin ?? false]
   );
 
   return { rawToken, maxAgeSeconds };
@@ -392,7 +391,7 @@ export async function getUserBySessionToken(
             u.company_organization, u.contact_no, u.email_verified_at, u.created_at
      FROM user_sessions s
      INNER JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = $1 AND s.expires_at > NOW()
+     WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.disabled_at IS NULL
      LIMIT 1`,
     [tokenHash]
   );

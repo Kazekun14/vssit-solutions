@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import styles from "./history.module.css";
 import Link from "../top-navigation-link";
 import {
   AUTH_CHANGE_EVENT,
@@ -28,16 +29,54 @@ type AccountTab =
   | "licenses"
   | "downloads"
   | "orders"
+  | "publisher"
   | "settings";
 
 const ACCOUNT_TABS: { id: AccountTab; label: string }[] = [
-  { id: "profile", label: "My Profile" },
-  { id: "products", label: "My Products" },
-  { id: "licenses", label: "My Licenses" },
+  { id: "profile", label: "Overview" },
+  { id: "products", label: "My products" },
+  { id: "licenses", label: "Licenses" },
   { id: "downloads", label: "Downloads" },
-  { id: "orders", label: "Order History" },
-  { id: "settings", label: "Account Settings" },
+  { id: "orders", label: "Order history" },
+  { id: "publisher", label: "Publisher" },
+  { id: "settings", label: "Settings" },
 ];
+
+function AccountIcon({ name }: { name: AccountTab | "logout" }) {
+  const paths = {
+    publisher: "M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6",
+    profile: "M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z",
+    products: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    licenses: "M14 3a7 7 0 0 0-6.5 9.6L3 17v4h4v-3h3l2.4-2.5A7 7 0 1 0 14 3Z M16 7h.01",
+    downloads: "M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5",
+    orders: "M6 3h12v18l-3-2-3 2-3-2-3 2V3Z M9 8h6M9 12h6",
+    settings: "M4 7h16M4 17h16 M8 4v6M16 14v6",
+    logout: "M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5",
+  };
+  return <svg aria-hidden="true" className="size-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+}
+
+const SECTION_DESCRIPTIONS: Record<AccountTab, string> = {
+  publisher: "Submit software for review and track the status of your releases.",
+  profile: "Select a total below to see your software, licenses, orders or downloads.",
+  products: "Find your purchased software and available updates.",
+  licenses: "Copy a key to activate your software. Activations show how many slots you’ve used out of the total available.",
+  downloads: "Download the latest version of each product with an active license.",
+  orders: "Check payment status or open the license for a paid order.",
+  settings: "Update your contact details and check your email verification status.",
+};
+
+function versionLabel(version: string) {
+  return /^\d/.test(version) ? `v${version}` : version;
+}
+
+function SoftwareIcon({ license }: { license: CustomerLicenseSummary }) {
+  return (
+    <div className="relative size-12 shrink-0 overflow-hidden rounded-md border border-[#e3eaf2] bg-[#f7fafd]">
+      <ProductIcon name={license.productName} category="Software" iconUrl={license.productIconUrl} variant="thumb" />
+    </div>
+  );
+}
 
 function parseTab(raw: string | null): AccountTab {
   if (
@@ -46,6 +85,7 @@ function parseTab(raw: string | null): AccountTab {
     raw === "licenses" ||
     raw === "downloads" ||
     raw === "orders" ||
+    raw === "publisher" ||
     raw === "settings"
   ) {
     return raw;
@@ -95,7 +135,11 @@ export function AccountDashboard({
 }: AccountDashboardProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tabParam = parseTab(searchParams.get("tab"));
+  const [authContext, setAuthContext] =
+    useState<ClientAuthContext>(initialAuthContext);
+  const tabs = ACCOUNT_TABS.filter(tab => tab.id !== "publisher" || authContext.isApprovedSeller);
+  const requestedTab = parseTab(searchParams.get("tab"));
+  const tabParam = tabs.some(tab => tab.id === requestedTab) ? requestedTab : "profile";
 
   const [activeTab, setActiveTab] = useState<AccountTab>(tabParam);
   const [prevTabParam, setPrevTabParam] = useState<AccountTab>(tabParam);
@@ -104,8 +148,7 @@ export function AccountDashboard({
     setActiveTab(tabParam);
   }
 
-  const [authContext, setAuthContext] =
-    useState<ClientAuthContext>(initialAuthContext);
+
   const [licenses, setLicenses] =
     useState<CustomerLicenseSummary[]>(initialLicenses);
   const [orders, setOrders] = useState<CustomerOrderSummary[]>(initialOrders);
@@ -178,7 +221,11 @@ export function AccountDashboard({
       }
     };
     window.addEventListener(AUTH_CHANGE_EVENT, onAuthChange);
-    return () => window.removeEventListener(AUTH_CHANGE_EVENT, onAuthChange);
+    window.addEventListener("focus", refreshAccountData);
+    return () => {
+      window.removeEventListener(AUTH_CHANGE_EVENT, onAuthChange);
+      window.removeEventListener("focus", refreshAccountData);
+    };
   }, [refreshAccountData, router]);
 
   const user = authContext.user;
@@ -237,6 +284,7 @@ export function AccountDashboard({
       }
 
       window.setTimeout(() => {
+        router.refresh();
         void refreshAccountData();
       }, 900);
     } catch {
@@ -379,99 +427,77 @@ export function AccountDashboard({
   const initials =
     `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase() || "U";
 
-  const sellerAction = authContext.isAdmin
-    ? { label: "Open Admin Moderation", href: "/products?action=admin" }
-    : authContext.isApprovedSeller
-    ? { label: "Open Seller Dashboard", href: "/products?action=submissions" }
-    : authContext.sellerProfile?.status === "pending"
-    ? { label: "Check Seller Application", href: "/products?action=submit" }
-    : { label: "Become a Seller", href: "/products?action=submit" };
+  const activeSection = tabs.find(tab => tab.id === activeTab);
+  const pendingOrders = orders.filter(order => order.status === "pending").length;
+  const updates = new Set(
+    activeLicenses.filter(license => license.updateAvailable).map(license => license.productId)
+  ).size;
 
   return (
-    <div className="mx-auto max-w-[1120px] space-y-6">
-      {/* Page Header */}
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#3876a8]">
-            Customer Portal
-          </p>
-          <h1 className="mt-1.5 text-[clamp(1.75rem,3.6vw,2.6rem)] font-semibold leading-tight tracking-[-0.035em] text-[#00234b]">
-            My Account
-          </h1>
-          <p className="mt-1.5 text-sm text-[#526477]">
-            Manage your profile, licensed software, authorized downloads, and
-            order history.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/products"
-            className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[#c7d7e8] bg-white px-4 py-2 text-xs font-semibold text-[#00234b] transition-colors hover:bg-[#f4f8fc]"
+    <div className="grid grid-cols-1 gap-8 [overflow-wrap:anywhere] lg:grid-cols-12 lg:gap-14 [&_button:focus-visible]:outline-2 [&_a:focus-visible]:outline-2 [&_:focus-visible]:outline-[#0064e0]">
+      <aside className="lg:col-span-3">
+        <div className="sticky top-8">
+          <select
+            aria-label="Choose an account page"
+            value={activeTab}
+            onChange={event => selectTab(parseTab(event.target.value))}
+            className="block w-full rounded-lg border border-black/15 bg-white p-3 lg:hidden"
           >
-            Browse Product Store
-          </Link>
-          <Link
-            href={sellerAction.href}
-            className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#00234b] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#154775]"
-          >
-            {sellerAction.label}
-          </Link>
-        </div>
-      </header>
-
-      {/* Account Tab Navigation */}
-      <nav
-        aria-label="Account sections"
-        className="overflow-x-auto rounded-2xl border border-[#dfe7ef] bg-white/95 p-1.5 shadow-[0_8px_24px_-18px_rgba(0,35,75,0.2)]"
-      >
-        <div role="tablist" className="flex min-w-max items-center gap-1">
-          {ACCOUNT_TABS.map((tab) => {
-            const selected = activeTab === tab.id;
-            const badgeCount =
-              tab.id === "products"
-                ? distinctProductLicenses.length
-                : tab.id === "licenses"
-                ? licenses.length
-                : tab.id === "orders"
-                ? orders.length
-                : null;
-            return (
+            {tabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+          </select>
+          <nav aria-label="My account" className="hidden flex-col gap-1 lg:flex">
+            {tabs.map(tab => (
               <button
                 key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={selected}
+                aria-current={activeTab === tab.id ? "page" : undefined}
                 onClick={() => selectTab(tab.id)}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition-colors sm:text-sm ${
-                  selected
-                    ? "bg-[#00234b] text-white shadow-xs"
-                    : "text-[#465f77] hover:bg-[#f2f7fc] hover:text-[#00234b]"
-                }`}
+                className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-[#526477] transition-colors hover:bg-[#F7F9FC] hover:text-[#0064e0] aria-current:bg-[#eef4fc] aria-current:font-semibold aria-current:text-[#0064e0]"
               >
-                <span>{tab.label}</span>
-                {badgeCount !== null && badgeCount > 0 ? (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
-                      selected
-                        ? "bg-white/20 text-white"
-                        : "bg-[#e3edf7] text-[#245e91]"
-                    }`}
-                  >
-                    {badgeCount}
-                  </span>
-                ) : null}
+                <AccountIcon name={tab.id} />
+                {tab.label}
               </button>
-            );
-          })}
+            ))}
+          </nav>
+          <div className="mt-5 hidden border-t border-black/[0.08] pt-4 lg:block">
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={handleSignOut}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium text-[#526477] hover:bg-rose-50 hover:text-rose-700 disabled:opacity-60"
+            >
+              <AccountIcon name="logout" />
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
         </div>
-      </nav>
-
+      </aside>
+      <div id="account-content" className="min-w-0 scroll-mt-8 space-y-7 lg:col-span-9">
+        <header className="max-w-[780px] border-b border-black/[0.08] pb-6">
+          <h2 className="text-xl font-semibold leading-7 tracking-[-0.015em] sm:text-2xl">
+            {activeTab === "profile" ? `Welcome, ${user.firstName}` : activeSection?.label}
+          </h2>
+          <p className="mt-3 text-sm leading-7 text-[#526477] sm:text-base sm:leading-8">{SECTION_DESCRIPTIONS[activeTab]}</p>
+        </header>
+      {activeTab === "publisher" && authContext.isApprovedSeller && (
+        <section className="rounded-lg border border-[#cdddee] bg-[#f7f9fc] p-6">
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Approved publisher</p>
+          <h3 className="mt-2 text-xl font-semibold">{authContext.sellerProfile?.publisherName}</h3>
+          <div className="mt-5 flex flex-wrap gap-3 text-sm font-semibold">
+            <Link href="/products?action=submit" className="rounded bg-[#0064e0] px-5 py-3 text-white hover:bg-[#0052b8]">
+              Submit software
+            </Link>
+            <Link href="/products?action=submissions" className="rounded border border-[#cdddee] bg-white px-5 py-3 text-[#0064e0]">
+              My submissions {authContext.unreadNotificationsCount > 0 && `(${authContext.unreadNotificationsCount} unread)`}
+            </Link>
+          </div>
+        </section>
+      )}
       {/* Global Download Error */}
       {downloadError ? (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700"
+          className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700"
         >
           <span>{downloadError}</span>
           <button
@@ -486,12 +512,12 @@ export function AccountDashboard({
 
       {/* TAB: MY PROFILE */}
       {activeTab === "profile" ? (
-        <div className="space-y-6">
+        <div className="max-w-[780px] divide-y divide-black/[0.08] [&>*]:py-7 [&>*:first-child]:pt-0">
           {/* KPI Strip */}
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
               {
-                label: "My Products",
+                label: "My products",
                 value: distinctProductLicenses.length,
                 tab: "products" as AccountTab,
               },
@@ -506,7 +532,7 @@ export function AccountDashboard({
                 tab: "orders" as AccountTab,
               },
               {
-                label: "Downloads Logged",
+                label: "Downloads",
                 value: downloads.length,
                 tab: "downloads" as AccountTab,
               },
@@ -515,33 +541,50 @@ export function AccountDashboard({
                 key={stat.label}
                 type="button"
                 onClick={() => selectTab(stat.tab)}
-                className="cursor-pointer rounded-2xl border border-[#dfe7ef] bg-white/95 p-5 text-left shadow-xs transition-colors hover:border-[#b7cce0] hover:bg-[#fafcfe]"
+                className="group cursor-pointer rounded bg-[#f7f9fc] p-4 text-left transition-colors hover:bg-[#f5f9ff]"
               >
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#667d94]">
+                <span className="mb-4 flex size-9 items-center justify-center rounded-md bg-blue-50 text-[#0064e0]"><AccountIcon name={stat.tab} /></span>
+                <p className="text-sm font-medium text-[#526477]">
                   {stat.label}
                 </p>
-                <p className="mt-2 text-2xl font-bold text-[#00234b]">
+                <p className="mt-3 text-3xl font-semibold tracking-tight text-[#00234b] group-hover:text-[#0064e0]">
                   {stat.value}
                 </p>
               </button>
             ))}
           </div>
 
+          {(pendingOrders > 0 || updates > 0) && (
+            <section className="space-y-3 text-sm">
+              <h3 className="text-lg font-semibold">Recent activity</h3>
+              {pendingOrders > 0 && (
+                <button type="button" onClick={() => selectTab("orders")} className="block cursor-pointer text-left font-medium text-[#0064e0] hover:underline">
+                  Review {pendingOrders} pending {pendingOrders === 1 ? "order" : "orders"} →
+                </button>
+              )}
+              {updates > 0 && (
+                <button type="button" onClick={() => selectTab("downloads")} className="block cursor-pointer text-left font-medium text-[#0064e0] hover:underline">
+                  View updates for {updates} {updates === 1 ? "product" : "products"} →
+                </button>
+              )}
+            </section>
+          )}
+
           {/* Profile Card */}
-          <section className="rounded-3xl border border-[#dfe7ef] bg-white/95 p-6 shadow-[0_12px_36px_-24px_rgba(0,35,75,0.22)] sm:p-8">
+          <section className="max-w-[780px]">
             <div className="flex flex-col justify-between gap-4 border-b border-[#eaf0f7] pb-6 sm:flex-row sm:items-center">
-              <div className="flex items-center gap-4">
+              <div className="flex min-w-0 items-center gap-4">
                 <span
                   aria-hidden="true"
-                  className="inline-flex size-14 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(145deg,#0b3a6e,#00234b)] text-lg font-bold text-white shadow-sm"
+                  className="inline-flex size-14 shrink-0 items-center justify-center rounded-lg bg-[#edf4ff] text-lg font-semibold text-[#0064e0]"
                 >
                   {initials}
                 </span>
-                <div>
-                  <h2 className="text-xl font-semibold text-[#00234b]">
+                <div className="min-w-0">
+                  <h2 className="break-words text-xl font-semibold text-[#00234b]">
                     {user.firstName} {user.lastName}
                   </h2>
-                  <p className="text-sm text-[#526477]">{user.email}</p>
+                  <p className="break-all text-sm text-[#526477]">{user.email}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {authContext.roles.map((role) => (
                       <span
@@ -575,15 +618,15 @@ export function AccountDashboard({
               <button
                 type="button"
                 onClick={() => selectTab("settings")}
-                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-xl border border-[#c7d7e8] bg-white px-4 py-2 text-xs font-semibold text-[#00234b] transition-colors hover:bg-[#f4f8fc]"
+                className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-[#c7d7e8] bg-white px-4 py-2 text-xs font-semibold text-[#00234b] transition-colors hover:bg-[#f4f8fc]"
               >
-                Edit Account Settings
+                Edit profile
               </button>
             </div>
 
-            <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-3">
+            <dl className="mt-6 grid gap-6 text-sm sm:grid-cols-3 [&_dd]:break-words">
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-[#667d94]">
+                <dt className="text-xs font-medium text-[#60758c]">
                   Company / Organization
                 </dt>
                 <dd className="mt-1 font-medium text-[#00234b]">
@@ -591,7 +634,7 @@ export function AccountDashboard({
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-[#667d94]">
+                <dt className="text-xs font-medium text-[#60758c]">
                   Contact Number
                 </dt>
                 <dd className="mt-1 font-medium text-[#00234b]">
@@ -599,7 +642,7 @@ export function AccountDashboard({
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-[#667d94]">
+                <dt className="text-xs font-medium text-[#60758c]">
                   Member Since
                 </dt>
                 <dd className="mt-1 font-medium text-[#00234b]">
@@ -610,20 +653,20 @@ export function AccountDashboard({
           </section>
 
           {!authContext.emailVerified ? (
-            <section className="rounded-3xl border border-amber-200 bg-amber-50/75 p-6">
+            <section className="rounded-lg border border-amber-200 bg-amber-50/75 p-6">
               <h3 className="text-base font-semibold text-amber-950">
                 Verify your email address
               </h3>
               <p className="mt-1 text-xs leading-6 text-amber-900/90">
                 Email verification is required before completing software
-                license purchases and seller applications.
+                license purchases.
               </p>
               <button
                 type="button"
                 onClick={() => selectTab("settings")}
-                className="mt-3 inline-flex min-h-9 cursor-pointer items-center rounded-xl bg-[#00234b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#154775]"
+                className="mt-3 inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-[#0064e0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0052b8]"
               >
-                Verify Email in Settings
+                Verify email
               </button>
             </section>
           ) : null}
@@ -634,34 +677,34 @@ export function AccountDashboard({
       {activeTab === "products" ? (
         <section className="space-y-4">
           {distinctProductLicenses.length === 0 ? (
-            <div className="rounded-3xl border border-[#dfe7ef] bg-white/95 px-6 py-14 text-center shadow-xs">
+            <div className="max-w-[780px] py-4">
               <h2 className="text-lg font-semibold text-[#00234b]">
                 No purchased software yet
               </h2>
-              <p className="mx-auto mt-2 max-w-[440px] text-sm text-[#526477]">
+              <p className="mt-2 max-w-[540px] text-sm text-[#526477]">
                 Software licenses you purchase from the VisualSec Product
                 Store will appear here with instant access to downloads and
                 updates.
               </p>
               <Link
                 href="/products"
-                className="mt-5 inline-flex min-h-10 items-center justify-center rounded-xl bg-[#00234b] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#154775]"
+                className="mt-5 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#0064e0] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0052b8]"
               >
                 Explore Product Store
               </Link>
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="divide-y divide-black/[0.08]">
               {distinctProductLicenses.map((lic) => {
                 const canDownload = lic.status === "active";
                 const isBusy = downloadingProductId === lic.productId;
                 return (
                   <article
                     key={lic.id}
-                    className="flex flex-col justify-between gap-4 rounded-2xl border border-[#dfe7ef] bg-white/95 p-5 shadow-xs"
+                    className="flex flex-col justify-between gap-4 max-w-[780px] py-7 first:pt-0"
                   >
                     <div className="flex items-start gap-4">
-                      <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl border border-[#dfe7ef] bg-[#f7fafd]">
+                      <div className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-[#dfe7ef] bg-[#f7fafd]">
                         <ProductIcon
                           name={lic.productName}
                           category="Software"
@@ -671,7 +714,7 @@ export function AccountDashboard({
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="truncate text-base font-semibold text-[#00234b]">
+                          <h2 className="text-lg font-semibold tracking-tight text-[#333333]">
                             {lic.productName}
                           </h2>
                           <span
@@ -680,7 +723,7 @@ export function AccountDashboard({
                             )}`}
                           >
                             {lic.updateAvailable && lic.status === "active"
-                              ? `Update v${lic.productVersion}`
+                              ? `Update ${versionLabel(lic.productVersion)}`
                               : formatLicenseStatus(lic.status)}
                           </span>
                         </div>
@@ -701,9 +744,9 @@ export function AccountDashboard({
                         href={`/products?app=${encodeURIComponent(
                           lic.productSlug
                         )}`}
-                        className="text-xs font-semibold text-[#245e91] underline underline-offset-2 hover:text-[#00234b]"
+                        className="text-sm font-semibold text-[#0064e0] hover:underline hover:text-[#00234b]"
                       >
-                        View Product Listing
+                        View product
                       </Link>
 
                       {canDownload ? (
@@ -711,7 +754,7 @@ export function AccountDashboard({
                           type="button"
                           onClick={() => handleAuthorizedDownload(lic)}
                           disabled={isBusy}
-                          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0d6b4b] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#09553b] disabled:opacity-60"
+                          className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-[#0064e0] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0052b8] disabled:opacity-60"
                         >
                           {isBusy
                             ? "Preparing..."
@@ -724,7 +767,7 @@ export function AccountDashboard({
                           href={`/products?app=${encodeURIComponent(
                             lic.productSlug
                           )}&checkout=1`}
-                          className="inline-flex min-h-9 items-center rounded-xl bg-[#00234b] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#154775]"
+                          className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#0064e0] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0052b8]"
                         >
                           Renew License
                         </Link>
@@ -732,7 +775,7 @@ export function AccountDashboard({
                         <button
                           type="button"
                           onClick={() => selectTab("licenses")}
-                          className="inline-flex min-h-9 cursor-pointer items-center rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700"
+                          className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700"
                         >
                           View License Status
                         </button>
@@ -750,149 +793,153 @@ export function AccountDashboard({
       {activeTab === "licenses" ? (
         <section className="space-y-4">
           {licenses.length === 0 ? (
-            <div className="rounded-3xl border border-[#dfe7ef] bg-white/95 px-6 py-14 text-center shadow-xs">
+            <div className="max-w-[780px] py-4">
               <h2 className="text-lg font-semibold text-[#00234b]">
                 No licenses issued yet
               </h2>
-              <p className="mx-auto mt-2 max-w-[440px] text-sm text-[#526477]">
+              <p className="mt-2 max-w-[540px] text-sm text-[#526477]">
                 Once your software purchase is verified, your official license
                 key, activation limit, and status will be stored permanently
                 here.
               </p>
               <Link
                 href="/products"
-                className="mt-5 inline-flex min-h-10 items-center justify-center rounded-xl bg-[#00234b] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#154775]"
+                className="mt-5 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#0064e0] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0052b8]"
               >
                 Browse Software Licenses
               </Link>
             </div>
           ) : (
-            licenses.map((lic) => (
-              <article
-                key={lic.id}
-                className="rounded-2xl border border-[#dfe7ef] bg-white/95 p-5 shadow-xs sm:p-6"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-semibold text-[#00234b]">
-                        {lic.productName}
-                      </h2>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${licenseStatusBadgeClass(
-                          lic.status
-                        )}`}
-                      >
-                        {formatLicenseStatus(lic.status)}
-                      </span>
+            <div className="divide-y divide-black/[0.08]">
+              {licenses.map((lic) => (
+                <article
+                  key={lic.id}
+                  className="max-w-[780px] py-7 first:pt-0"
+                >
+                  <div className="flex flex-wrap items-center gap-3">
+                    <SoftwareIcon license={lic} />
+                    <div className="min-w-[min(100%,11rem)] flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-semibold tracking-tight text-[#333333]">
+                          {lic.productName}
+                        </h2>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${licenseStatusBadgeClass(
+                            lic.status
+                          )}`}
+                        >
+                          {formatLicenseStatus(lic.status)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#526477]">
+                        {lic.licenseType} &middot; Order{" "}
+                        <span className="font-mono font-semibold text-[#1d3958]">
+                          {lic.orderReference}
+                        </span>
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-xs text-[#526477]">
-                      {lic.licenseType} &middot; Order{" "}
-                      <span className="font-mono font-semibold text-[#1d3958]">
-                        {lic.orderReference}
-                      </span>
-                    </p>
+
+                    {lic.status === "expired" ? (
+                      <Link
+                        href={`/products?app=${encodeURIComponent(
+                          lic.productSlug
+                        )}&checkout=1`}
+                        className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[#0064e0] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0052b8]"
+                      >
+                        Renew License
+                      </Link>
+                    ) : lic.status === "active" ? (
+                      <button
+                        type="button"
+                        onClick={() => handleAuthorizedDownload(lic)}
+                        disabled={downloadingProductId === lic.productId}
+                        className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg bg-[#0064e0] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0052b8] disabled:opacity-60"
+                      >
+                        <AccountIcon name="downloads" />
+                        {downloadingProductId === lic.productId
+                          ? "Preparing..."
+                          : lic.updateAvailable
+                          ? "Download Update"
+                          : "Download"}
+                      </button>
+                    ) : null}
                   </div>
 
-                  {lic.status === "expired" ? (
-                    <Link
-                      href={`/products?app=${encodeURIComponent(
-                        lic.productSlug
-                      )}&checkout=1`}
-                      className="inline-flex min-h-9 items-center rounded-xl bg-[#00234b] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#154775]"
-                    >
-                      Renew License
-                    </Link>
-                  ) : lic.status === "active" ? (
+                  {/* License Key Box */}
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md bg-[#f1f6fd] p-4">
+                    <div>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#667d94]">
+                        License Key
+                      </p>
+                      <p className="mt-1 select-all break-all font-mono text-sm font-semibold text-[#00234b]">
+                        {lic.licenseKey}
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => handleAuthorizedDownload(lic)}
-                      disabled={downloadingProductId === lic.productId}
-                      className="inline-flex min-h-9 cursor-pointer items-center rounded-xl bg-[#0d6b4b] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#09553b] disabled:opacity-60"
+                      onClick={() => handleCopyLicense(lic)}
+                      className="cursor-pointer rounded-lg border border-[#c7d7e8] bg-white px-3 py-1.5 text-xs font-semibold text-[#00234b] transition-colors hover:bg-[#edf4fc]"
                     >
-                      {downloadingProductId === lic.productId
-                        ? "Preparing..."
-                        : lic.updateAvailable
-                        ? "Download Update"
-                        : "Download"}
+                      {copiedLicenseId === lic.id ? "Copied!" : "Copy Key"}
                     </button>
-                  ) : null}
-                </div>
+                  </div>
 
-                {/* License Key Box */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dce6f0] bg-[#f7fafd] px-4 py-3">
-                  <div>
-                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#667d94]">
-                      License Key
-                    </p>
-                    <p className="mt-0.5 break-all font-mono text-sm font-semibold text-[#00234b]">
-                      {lic.licenseKey}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyLicense(lic)}
-                    className="cursor-pointer rounded-lg border border-[#c7d7e8] bg-white px-3 py-1.5 text-xs font-semibold text-[#00234b] transition-colors hover:bg-[#edf4fc]"
-                  >
-                    {copiedLicenseId === lic.id ? "Copied!" : "Copy Key"}
-                  </button>
-                </div>
+                  <dl className="mt-5 grid grid-cols-2 gap-4 text-[13px] sm:grid-cols-4">
+                    <div>
+                      <dt className="text-[#667d94]">Activations</dt>
+                      <dd className="mt-0.5 font-semibold text-[#00234b]">
+                        {lic.activeActivationsCount} / {lic.maxActivations}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#667d94]">Issued</dt>
+                      <dd className="mt-0.5 font-semibold text-[#00234b]">
+                        {new Date(lic.issuedAt).toLocaleDateString()}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#667d94]">Expiration</dt>
+                      <dd className="mt-0.5 font-semibold text-[#00234b]">
+                        {lic.expiresAt
+                          ? new Date(lic.expiresAt).toLocaleDateString()
+                          : "Perpetual"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#667d94]">Latest Version</dt>
+                      <dd className="mt-0.5 font-semibold text-[#00234b]">
+                        {versionLabel(lic.productVersion)}
+                      </dd>
+                    </div>
+                  </dl>
 
-                <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-4">
-                  <div>
-                    <dt className="text-[#667d94]">Activations</dt>
-                    <dd className="mt-0.5 font-semibold text-[#00234b]">
-                      {lic.activeActivationsCount} / {lic.maxActivations}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[#667d94]">Issued</dt>
-                    <dd className="mt-0.5 font-semibold text-[#00234b]">
-                      {new Date(lic.issuedAt).toLocaleDateString()}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[#667d94]">Expiration</dt>
-                    <dd className="mt-0.5 font-semibold text-[#00234b]">
-                      {lic.expiresAt
-                        ? new Date(lic.expiresAt).toLocaleDateString()
-                        : "Perpetual"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-[#667d94]">Latest Version</dt>
-                    <dd className="mt-0.5 font-semibold text-[#00234b]">
-                      v{lic.productVersion}
-                    </dd>
-                  </div>
-                </dl>
-
-                {(lic.status === "suspended" || lic.status === "revoked") && (
-                  <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
-                    {lic.restrictionReason ||
-                      "This license is currently restricted. Contact VisualSec support for details."}
-                  </div>
-                )}
-              </article>
-            ))
+                  {(lic.status === "suspended" || lic.status === "revoked") && (
+                    <div className="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+                      {lic.restrictionReason ||
+                        "This license is currently restricted. Contact VisualSec support for details."}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
           )}
         </section>
       ) : null}
 
       {/* TAB: DOWNLOADS */}
       {activeTab === "downloads" ? (
-        <div className="space-y-6">
+        <div className="max-w-[780px] divide-y divide-black/[0.08] [&>*]:py-7 [&>*:first-child]:pt-0">
           {/* Available Authorized Software Downloads */}
-          <section className="rounded-3xl border border-[#dfe7ef] bg-white/95 p-6 shadow-xs">
-            <h2 className="text-base font-semibold text-[#00234b]">
-              Authorized Software Packages &amp; Updates
+          <section className="max-w-[780px]">
+            <h2 className="text-lg font-semibold tracking-tight text-[#333333]">
+              Available downloads
             </h2>
             <p className="mt-1 text-xs text-[#526477]">
-              Every download is authorized against your active account licenses.
+              Software included with your active licenses.
             </p>
 
             {activeLicenses.length === 0 ? (
-              <p className="mt-5 rounded-2xl border border-[#e6eef6] bg-[#f8fbfe] p-5 text-center text-sm text-[#526477]">
+              <p className="mt-5 rounded-lg border border-[#e6eef6] bg-[#f8fbfe] p-5 text-center text-sm text-[#526477]">
                 You do not have any active licensed downloads yet.
               </p>
             ) : (
@@ -900,15 +947,16 @@ export function AccountDashboard({
                 {activeLicenses.map((lic) => (
                   <div
                     key={lic.id}
-                    className="flex flex-col justify-between gap-4 py-4 sm:flex-row sm:items-center"
+                    className="flex flex-wrap items-center gap-4 py-4"
                   >
-                    <div className="min-w-0 flex-1">
+                    <SoftwareIcon license={lic} />
+                    <div className="min-w-[min(100%,10rem)] flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-semibold text-[#00234b]">
                           {lic.productName}
                         </p>
                         <span className="rounded-md bg-[#eef4fb] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#245e91]">
-                          v{lic.productVersion}
+                          {versionLabel(lic.productVersion)}
                         </span>
                         {lic.updateAvailable ? (
                           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-semibold text-[#0d6b4b]">
@@ -926,8 +974,9 @@ export function AccountDashboard({
                       type="button"
                       onClick={() => handleAuthorizedDownload(lic)}
                       disabled={downloadingProductId === lic.productId}
-                      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0d6b4b] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#09553b] disabled:opacity-60"
+                      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0064e0] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0052b8] disabled:opacity-60"
                     >
+                      <AccountIcon name="downloads" />
                       {downloadingProductId === lic.productId
                         ? "Preparing..."
                         : lic.updateAvailable
@@ -941,8 +990,8 @@ export function AccountDashboard({
           </section>
 
           {/* Download History */}
-          <section className="rounded-3xl border border-[#dfe7ef] bg-white/95 p-6 shadow-xs">
-            <h2 className="text-base font-semibold text-[#00234b]">
+          <section className="max-w-[780px]">
+            <h2 className="text-lg font-semibold tracking-tight text-[#333333]">
               Download History
             </h2>
             {downloads.length === 0 ? (
@@ -950,8 +999,8 @@ export function AccountDashboard({
                 No software downloads recorded yet.
               </p>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[500px] border-collapse text-left text-xs">
+              <div className="@container mt-4 overflow-x-auto">
+                <table className={styles.history}>
                   <thead>
                     <tr className="border-b border-[#e5eef6] text-[11px] uppercase tracking-[0.1em] text-[#667d94]">
                       <th className="py-2.5 pr-4 font-semibold">Product</th>
@@ -962,13 +1011,13 @@ export function AccountDashboard({
                   <tbody className="divide-y divide-[#eef3f8]">
                     {downloads.map((dl) => (
                       <tr key={dl.id}>
-                        <td className="py-3 pr-4 font-semibold text-[#00234b]">
+                        <td data-label="Product" className="py-3 pr-4 font-semibold text-[#00234b]">
                           {dl.productName}
                         </td>
-                        <td className="py-3 pr-4 font-mono text-[#355270]">
-                          v{dl.versionDownloaded || "1.0.0"}
+                        <td data-label="Version" className="py-3 pr-4 font-mono text-[#355270]">
+                          {dl.versionDownloaded ? versionLabel(dl.versionDownloaded) : "—"}
                         </td>
-                        <td className="py-3 text-[#526477]">
+                        <td data-label="Downloaded At" className="py-3 text-[#526477]">
                           {new Date(dl.downloadedAt).toLocaleString()}
                         </td>
                       </tr>
@@ -983,10 +1032,7 @@ export function AccountDashboard({
 
       {/* TAB: ORDER HISTORY */}
       {activeTab === "orders" ? (
-        <section className="rounded-3xl border border-[#dfe7ef] bg-white/95 p-6 shadow-xs">
-          <h2 className="text-base font-semibold text-[#00234b]">
-            Order History
-          </h2>
+        <section className="min-w-0">
           {orders.length === 0 ? (
             <div className="py-10 text-center">
               <p className="text-sm text-[#526477]">
@@ -994,14 +1040,14 @@ export function AccountDashboard({
               </p>
               <Link
                 href="/products"
-                className="mt-4 inline-flex min-h-10 items-center justify-center rounded-xl bg-[#00234b] px-5 py-2 text-xs font-semibold text-white hover:bg-[#154775]"
+                className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#0064e0] px-5 py-2 text-xs font-semibold text-white hover:bg-[#0052b8]"
               >
                 Explore Products
               </Link>
             </div>
           ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+            <div className="@container mt-4 overflow-x-auto">
+              <table className={styles.history}>
                 <thead>
                   <tr className="border-b border-[#e5eef6] text-[11px] uppercase tracking-[0.1em] text-[#667d94]">
                     <th className="py-2.5 pr-4 font-semibold">Order Ref</th>
@@ -1016,10 +1062,10 @@ export function AccountDashboard({
                 <tbody className="divide-y divide-[#eef3f8]">
                   {orders.map((ord) => (
                     <tr key={ord.id}>
-                      <td className="py-3.5 pr-4 font-mono font-semibold text-[#00234b]">
+                      <td data-label="Order Ref" className="py-3.5 pr-4 font-mono font-semibold text-[#00234b]">
                         {ord.orderReference}
                       </td>
-                      <td className="py-3.5 pr-4">
+                      <td data-label="Product" className="py-3.5 pr-4">
                         <p className="font-semibold text-[#00234b]">
                           {ord.productName}
                         </p>
@@ -1027,13 +1073,13 @@ export function AccountDashboard({
                           {ord.publisherName}
                         </p>
                       </td>
-                      <td className="py-3.5 pr-4 text-[#526477]">
+                      <td data-label="Date" className="py-3.5 pr-4 text-[#526477]">
                         {new Date(ord.createdAt).toLocaleDateString()}
                       </td>
-                      <td className="py-3.5 pr-4 font-semibold text-[#00234b]">
+                      <td data-label="Amount" className="py-3.5 pr-4 font-semibold text-[#00234b]">
                         {formatPrice(ord.totalCentavos, ord.currency, "paid")}
                       </td>
-                      <td className="py-3.5 pr-4 text-[#526477]">
+                      <td data-label="Payment" className="py-3.5 pr-4 text-[#526477]">
                         {ord.paymentMethod
                           ? formatPaymentMethod(ord.paymentMethod)
                           : "—"}
@@ -1043,7 +1089,7 @@ export function AccountDashboard({
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-3.5 pr-4">
+                      <td data-label="Status" className="py-3.5 pr-4">
                         <span
                           className={`inline-flex rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ring-1 ${orderStatusBadgeClass(
                             ord.status
@@ -1052,7 +1098,7 @@ export function AccountDashboard({
                           {formatOrderStatus(ord.status)}
                         </span>
                       </td>
-                      <td className="py-3.5 text-right">
+                      <td data-label="Action" className="py-3.5 text-right">
                         {ord.status === "pending" ? (
                           <Link
                             href={`/products?app=${encodeURIComponent(
@@ -1069,7 +1115,7 @@ export function AccountDashboard({
                             href={`/products?app=${encodeURIComponent(
                               ord.productSlug
                             )}&checkout=1`}
-                            className="inline-flex rounded-lg bg-[#00234b] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#154775]"
+                            className="inline-flex rounded-lg bg-[#0064e0] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#0052b8]"
                           >
                             Retry Payment
                           </Link>
@@ -1096,21 +1142,20 @@ export function AccountDashboard({
 
       {/* TAB: ACCOUNT SETTINGS */}
       {activeTab === "settings" ? (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="max-w-[780px] divide-y divide-black/[0.08] [&>*]:py-7 [&>*:first-child]:pt-0">
           {/* Editable Profile Settings */}
-          <section className="rounded-3xl border border-[#dfe7ef] bg-white/95 p-6 shadow-xs sm:p-7">
-            <h2 className="text-base font-semibold text-[#00234b]">
+          <section className="max-w-[780px]">
+            <h2 className="text-lg font-semibold tracking-tight text-[#333333]">
               Profile Information
             </h2>
             <p className="mt-1 text-xs text-[#526477]">
-              Update your account details. Your registered email address is
-              protected and locked to maintain license ownership integrity.
+              Your email is linked to your licenses and cannot be edited here.
             </p>
 
             {profileError ? (
               <div
                 role="alert"
-                className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700"
+                className="mt-4 rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700"
               >
                 {profileError}
               </div>
@@ -1119,7 +1164,7 @@ export function AccountDashboard({
             {profileMessage ? (
               <div
                 role="status"
-                className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-[#0d6b4b]"
+                className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-[#0d6b4b]"
               >
                 {profileMessage}
               </div>
@@ -1130,7 +1175,7 @@ export function AccountDashboard({
                 <div>
                   <label
                     htmlFor="settings-first-name"
-                    className="mb-1.5 block text-xs font-semibold text-[#1d3958]"
+                    className="mb-2 block text-sm font-semibold text-[#1d3958]"
                   >
                     First Name <span className="text-rose-500">*</span>
                   </label>
@@ -1141,13 +1186,13 @@ export function AccountDashboard({
                     maxLength={100}
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full rounded-xl border border-[#d6e2ee] bg-white px-3.5 py-2.5 text-sm text-[#00234b] focus:border-[#245e91] focus:outline-none focus:ring-2 focus:ring-[#245e91]/15"
+                    className="w-full rounded-lg border border-[#d6e2ee] bg-[#fafcfe] focus:bg-white px-3.5 py-2.5 text-sm text-[#00234b] focus:border-[#245e91] focus:outline-none focus:ring-2 focus:ring-[#245e91]/15"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="settings-last-name"
-                    className="mb-1.5 block text-xs font-semibold text-[#1d3958]"
+                    className="mb-2 block text-sm font-semibold text-[#1d3958]"
                   >
                     Last Name <span className="text-rose-500">*</span>
                   </label>
@@ -1158,7 +1203,7 @@ export function AccountDashboard({
                     maxLength={100}
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
-                    className="w-full rounded-xl border border-[#d6e2ee] bg-white px-3.5 py-2.5 text-sm text-[#00234b] focus:border-[#245e91] focus:outline-none focus:ring-2 focus:ring-[#245e91]/15"
+                    className="w-full rounded-lg border border-[#d6e2ee] bg-[#fafcfe] focus:bg-white px-3.5 py-2.5 text-sm text-[#00234b] focus:border-[#245e91] focus:outline-none focus:ring-2 focus:ring-[#245e91]/15"
                   />
                 </div>
               </div>
@@ -1166,7 +1211,7 @@ export function AccountDashboard({
               <div>
                 <label
                   htmlFor="settings-email"
-                  className="mb-1.5 block text-xs font-semibold text-[#1d3958]"
+                  className="mb-2 block text-sm font-semibold text-[#1d3958]"
                 >
                   Registered Email Address
                 </label>
@@ -1176,7 +1221,7 @@ export function AccountDashboard({
                   readOnly
                   aria-readonly="true"
                   value={user.email}
-                  className="w-full cursor-not-allowed rounded-xl border border-[#dce6f0] bg-[#f4f8fc] px-3.5 py-2.5 text-sm font-medium text-[#465f77]"
+                  className="w-full cursor-not-allowed rounded-md border border-[#dce6f0] bg-[#f4f8fc] px-3.5 py-2.5 text-sm font-medium text-[#465f77]"
                 />
                 <p className="mt-1 text-[11px] text-[#60758c]">
                   Contact VisualSec support if you need to transfer
@@ -1187,7 +1232,7 @@ export function AccountDashboard({
               <div>
                 <label
                   htmlFor="settings-company"
-                  className="mb-1.5 block text-xs font-semibold text-[#1d3958]"
+                  className="mb-2 block text-sm font-semibold text-[#1d3958]"
                 >
                   Company / Organization
                 </label>
@@ -1198,14 +1243,14 @@ export function AccountDashboard({
                   value={companyOrganization}
                   onChange={(e) => setCompanyOrganization(e.target.value)}
                   placeholder="Optional"
-                  className="w-full rounded-xl border border-[#d6e2ee] bg-white px-3.5 py-2.5 text-sm text-[#00234b] focus:border-[#245e91] focus:outline-none focus:ring-2 focus:ring-[#245e91]/15"
+                  className="w-full rounded-lg border border-[#d6e2ee] bg-[#fafcfe] focus:bg-white px-3.5 py-2.5 text-sm text-[#00234b] focus:border-[#245e91] focus:outline-none focus:ring-2 focus:ring-[#245e91]/15"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="settings-contact"
-                  className="mb-1.5 block text-xs font-semibold text-[#1d3958]"
+                  className="mb-2 block text-sm font-semibold text-[#1d3958]"
                 >
                   Contact Number
                 </label>
@@ -1216,7 +1261,7 @@ export function AccountDashboard({
                   value={contactNo}
                   onChange={(e) => setContactNo(e.target.value)}
                   placeholder="+63 917 123 4567"
-                  className="w-full rounded-xl border border-[#d6e2ee] bg-white px-3.5 py-2.5 text-sm text-[#00234b] focus:border-[#245e91] focus:outline-none focus:ring-2 focus:ring-[#245e91]/15"
+                  className="w-full rounded-lg border border-[#d6e2ee] bg-[#fafcfe] focus:bg-white px-3.5 py-2.5 text-sm text-[#00234b] focus:border-[#245e91] focus:outline-none focus:ring-2 focus:ring-[#245e91]/15"
                 />
               </div>
 
@@ -1224,7 +1269,7 @@ export function AccountDashboard({
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-xl bg-[#00234b] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#154775] disabled:opacity-60"
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0064e0] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0052b8] disabled:opacity-60"
                 >
                   {savingProfile ? "Saving..." : "Save Changes"}
                 </button>
@@ -1233,10 +1278,10 @@ export function AccountDashboard({
           </section>
 
           {/* Email Verification & Session Controls */}
-          <div className="space-y-6">
-            <section className="rounded-3xl border border-[#dfe7ef] bg-white/95 p-6 shadow-xs sm:p-7">
+          <div className="max-w-[780px] divide-y divide-black/[0.08] [&>*]:py-7 [&>*:first-child]:pt-0">
+            <section className="max-w-[780px]">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-base font-semibold text-[#00234b]">
+                <h2 className="text-lg font-semibold tracking-tight text-[#333333]">
                   Email Verification
                 </h2>
                 <span
@@ -1256,8 +1301,7 @@ export function AccountDashboard({
                   <span className="font-semibold text-[#00234b]">
                     {user.email}
                   </span>
-                  ) is verified and eligible for software license checkout and
-                  seller onboarding.
+                  ) is verified.
                 </p>
               ) : (
                 <div className="mt-3 space-y-3">
@@ -1268,7 +1312,7 @@ export function AccountDashboard({
                   {verifyError ? (
                     <p
                       role="alert"
-                      className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+                      className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
                     >
                       {verifyError}
                     </p>
@@ -1276,7 +1320,7 @@ export function AccountDashboard({
                   {verifyMessage ? (
                     <div
                       role="status"
-                      className="rounded-xl border border-[#c7ddf1] bg-[#f1f7fd] px-3.5 py-2.5 text-xs text-[#18406b]"
+                      className="rounded-md border border-[#c7ddf1] bg-[#f1f7fd] px-3.5 py-2.5 text-xs text-[#18406b]"
                     >
                       <p>{verifyMessage}</p>
                       {devToken ? (
@@ -1290,7 +1334,7 @@ export function AccountDashboard({
                     type="button"
                     onClick={handleRequestVerificationCode}
                     disabled={sendingCode}
-                    className="inline-flex min-h-9 cursor-pointer items-center rounded-xl border border-[#c7d7e8] bg-white px-4 py-1.5 text-xs font-semibold text-[#00234b] hover:bg-[#f4f8fc] disabled:opacity-60"
+                    className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-[#c7d7e8] bg-white px-4 py-1.5 text-xs font-semibold text-[#00234b] hover:bg-[#f4f8fc] disabled:opacity-60"
                   >
                     {sendingCode
                       ? "Generating code..."
@@ -1305,13 +1349,14 @@ export function AccountDashboard({
                       required
                       value={verifyToken}
                       onChange={(e) => setVerifyToken(e.target.value)}
-                      placeholder="Paste verification token"
-                      className="flex-1 rounded-xl border border-[#d6e2ee] bg-white px-3.5 py-2 font-mono text-xs text-[#00234b] placeholder:font-sans"
+                      aria-label="Email verification code"
+                      placeholder="Paste verification code"
+                      className="min-w-0 flex-1 rounded-lg border border-[#d6e2ee] bg-[#fafcfe] focus:bg-white px-3.5 py-2 font-mono text-xs text-[#00234b] placeholder:font-sans"
                     />
                     <button
                       type="submit"
                       disabled={verifyingEmail}
-                      className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-xl bg-[#00234b] px-4 py-2 text-xs font-semibold text-white hover:bg-[#154775] disabled:opacity-60"
+                      className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0064e0] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0052b8] disabled:opacity-60"
                     >
                       {verifyingEmail ? "Verifying..." : "Verify Email"}
                     </button>
@@ -1320,19 +1365,18 @@ export function AccountDashboard({
               )}
             </section>
 
-            <section className="rounded-3xl border border-[#dfe7ef] bg-white/95 p-6 shadow-xs sm:p-7">
-              <h2 className="text-base font-semibold text-[#00234b]">
+            <section className="max-w-[780px]">
+              <h2 className="text-lg font-semibold tracking-tight text-[#333333]">
                 Session &amp; Security
               </h2>
               <p className="mt-1.5 text-xs leading-6 text-[#526477]">
-                Sign out from this device. Your purchased software and licenses
-                remain securely stored in your account.
+                Sign out of VisualSec on this device.
               </p>
               <button
                 type="button"
                 onClick={handleSignOut}
                 disabled={signingOut}
-                className="mt-4 inline-flex min-h-10 cursor-pointer items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-5 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                className="mt-4 inline-flex min-h-10 cursor-pointer items-center justify-center rounded-md border border-rose-200 bg-rose-50 px-5 py-2 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
               >
                 {signingOut ? "Signing out..." : "Sign Out"}
               </button>
@@ -1340,6 +1384,7 @@ export function AccountDashboard({
           </div>
         </div>
       ) : null}
+      </div>
     </div>
   );
 }

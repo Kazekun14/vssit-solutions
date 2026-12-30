@@ -44,7 +44,7 @@ export const STORE_SUPPORTED_OS = [
 
 export const STORE_CURRENCIES = ["PHP", "USD"] as const;
 
-export type RoleName = "customer" | "seller" | "admin";
+export type RoleName = "customer" | "seller" | "admin" | "staff" | "superadmin";
 export type SellerStatus = "pending" | "approved" | "rejected" | "suspended";
 export type SellerAccountType = "individual" | "business";
 export type PublisherType = "official" | "third_party";

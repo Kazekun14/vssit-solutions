@@ -1,11 +1,30 @@
 import { NextResponse } from "next/server";
-import { createPendingCheckoutOrder } from "@/lib/commerce";
+import {
+  createPendingCheckoutOrder,
+  updatePaymentProviderReference,
+} from "@/lib/commerce";
 import { verifySameOriginRequest } from "@/lib/csrf";
+import {
+  createPayMongoCheckoutSession,
+  isPayMongoConfigured,
+} from "@/lib/paymongo";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getRequestAuthContext } from "@/lib/rbac";
 import type { PaymentMethod } from "@/lib/store-types";
 
 type Context = { params: Promise<{ id: string }> };
+
+function resolveRequestOrigin(request: Request): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  const headerOrigin = request.headers.get("origin")?.trim();
+  if (headerOrigin) return headerOrigin.replace(/\/+$/, "");
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return "https://visualsec.solutions";
+  }
+}
 
 function cleanString(value: unknown, maxLen: number): string {
   if (typeof value !== "string") return "";
@@ -53,17 +72,6 @@ export async function POST(request: Request, context: Context) {
       );
     }
 
-    if (!ctx.emailVerified && !ctx.isAdmin) {
-      return NextResponse.json(
-        {
-          error:
-            "Please verify your email address before completing checkout so your license can be issued.",
-          code: "EMAIL_NOT_VERIFIED",
-        },
-        { status: 403 }
-      );
-    }
-
     const { id } = await context.params;
     const productId = Number(id);
     if (!Number.isInteger(productId) || productId <= 0) {
@@ -97,74 +105,84 @@ export async function POST(request: Request, context: Context) {
     }
 
     const paymentMethod: PaymentMethod = methodRaw;
+    const paymongoActive = isPayMongoConfigured();
     let paymentAccountHint = "";
 
     if (paymentMethod === "gcash") {
-      const mobileDigits = cleanString(body.gcashNumber, 32).replace(
-        /[\s()-]/g,
-        ""
-      );
-      if (!/^(?:\+?63|0)9\d{9}$/.test(mobileDigits)) {
-        return NextResponse.json(
-          {
-            error:
-              "Please enter a valid Philippine GCash mobile number (e.g., 09171234567).",
-          },
-          { status: 400 }
-        );
+      const rawMobile = cleanString(body.gcashNumber, 32);
+      if (rawMobile) {
+        const mobileDigits = rawMobile.replace(/[\s()-]/g, "");
+        if (!/^(?:\+?63|0)9\d{9}$/.test(mobileDigits)) {
+          return NextResponse.json(
+            {
+              error:
+                "Please enter a valid Philippine GCash mobile number (e.g., 09171234567).",
+            },
+            { status: 400 }
+          );
+        }
+        paymentAccountHint = `GCash •••• ${mobileDigits.slice(-4)}`;
+      } else {
+        paymentAccountHint = paymongoActive ? "PayMongo · GCash" : "GCash";
       }
-      paymentAccountHint = `GCash •••• ${mobileDigits.slice(-4)}`;
     } else if (paymentMethod === "card") {
-      const cardholder = cleanString(body.cardholderName, 120);
-      const cardDigits = cleanString(body.cardNumber, 32).replace(/\D/g, "");
-      const expiry = cleanString(body.cardExpiry, 10);
-      const cvv = cleanString(body.cardCvv, 8).replace(/\D/g, "");
+      const rawCardNumber = cleanString(body.cardNumber, 32);
+      if (rawCardNumber) {
+        const cardholder = cleanString(body.cardholderName, 120);
+        const cardDigits = rawCardNumber.replace(/\D/g, "");
+        const expiry = cleanString(body.cardExpiry, 10);
+        const cvv = cleanString(body.cardCvv, 8).replace(/\D/g, "");
 
-      if (cardholder.length < 2) {
-        return NextResponse.json(
-          { error: "Please enter the cardholder name." },
-          { status: 400 }
-        );
+        if (cardholder.length < 2) {
+          return NextResponse.json(
+            { error: "Please enter the cardholder name." },
+            { status: 400 }
+          );
+        }
+        if (cardDigits.length < 13 || cardDigits.length > 19) {
+          return NextResponse.json(
+            { error: "Please enter a valid 13–19 digit card number." },
+            { status: 400 }
+          );
+        }
+        if (!validateCardExpiry(expiry)) {
+          return NextResponse.json(
+            { error: "Please enter a valid card expiry date (MM/YY)." },
+            { status: 400 }
+          );
+        }
+        if (cvv.length < 3 || cvv.length > 4) {
+          return NextResponse.json(
+            { error: "Please enter a valid 3 or 4 digit security code (CVV)." },
+            { status: 400 }
+          );
+        }
+        // Never store raw card number or CVV
+        paymentAccountHint = `Card •••• ${cardDigits.slice(-4)}`;
+      } else {
+        paymentAccountHint = paymongoActive
+          ? "PayMongo · Card"
+          : "Credit / Debit Card";
       }
-      if (cardDigits.length < 13 || cardDigits.length > 19) {
-        return NextResponse.json(
-          { error: "Please enter a valid 13–19 digit card number." },
-          { status: 400 }
-        );
-      }
-      if (!validateCardExpiry(expiry)) {
-        return NextResponse.json(
-          { error: "Please enter a valid card expiry date (MM/YY)." },
-          { status: 400 }
-        );
-      }
-      if (cvv.length < 3 || cvv.length > 4) {
-        return NextResponse.json(
-          { error: "Please enter a valid 3 or 4 digit security code (CVV)." },
-          { status: 400 }
-        );
-      }
-      // Never store raw card number or CVV
-      paymentAccountHint = `Card •••• ${cardDigits.slice(-4)}`;
     } else {
       const bankName = cleanString(body.bankName, 60);
       const transferRef = cleanString(body.transferReference, 60);
-      if (bankName.length < 2) {
-        return NextResponse.json(
-          { error: "Please select your bank." },
-          { status: 400 }
-        );
+      if (transferRef) {
+        if (transferRef.length < 6) {
+          return NextResponse.json(
+            {
+              error:
+                "Please enter a valid bank transfer reference number (at least 6 characters).",
+            },
+            { status: 400 }
+          );
+        }
+        paymentAccountHint = `${bankName || "Bank"} · Ref ${transferRef.slice(-6).toUpperCase()}`;
+      } else {
+        paymentAccountHint = paymongoActive
+          ? "PayMongo · Online Banking / QR Ph"
+          : "Bank Transfer";
       }
-      if (transferRef.length < 6) {
-        return NextResponse.json(
-          {
-            error:
-              "Please enter a valid bank transfer reference number (at least 6 characters).",
-          },
-          { status: 400 }
-        );
-      }
-      paymentAccountHint = `${bankName} · Ref ${transferRef.slice(-6).toUpperCase()}`;
     }
 
     const accountFullName =
@@ -201,11 +219,47 @@ export async function POST(request: Request, context: Context) {
       );
     }
 
+    let checkoutUrl: string | null = null;
+
+    if (isPayMongoConfigured() && created.order.paymentId) {
+      const origin = resolveRequestOrigin(request);
+      const encodedOrderRef = encodeURIComponent(created.order.orderReference);
+      const sessionRes = await createPayMongoCheckoutSession({
+        orderReference: created.order.orderReference,
+        paymentId: created.order.paymentId,
+        productName: created.order.productName,
+        productDescription: `${created.order.licenseType} — ${created.order.publisherName}`,
+        amountCentavos: created.order.totalCentavos,
+        currency: created.order.currency,
+        paymentMethod,
+        billingName,
+        billingEmail: ctx.user.email,
+        billingPhone,
+        successUrl: `${origin}/checkout/processing?order=${encodedOrderRef}&gateway=paymongo&result=success`,
+        cancelUrl: `${origin}/checkout/processing?order=${encodedOrderRef}&gateway=paymongo&result=cancelled`,
+      });
+
+      if (!sessionRes.ok) {
+        return NextResponse.json(
+          { error: sessionRes.error, code: "PAYMONGO_SESSION_FAILED" },
+          { status: sessionRes.statusCode }
+        );
+      }
+
+      await updatePaymentProviderReference(
+        created.order.paymentId,
+        sessionRes.session.id,
+        "paymongo"
+      );
+      checkoutUrl = sessionRes.session.checkoutUrl;
+    }
+
     return NextResponse.json(
       {
         order: created.order,
         sandboxMode: created.sandboxMode,
         reusedExisting: created.reusedExisting,
+        checkoutUrl,
       },
       { status: created.reusedExisting ? 200 : 201 }
     );

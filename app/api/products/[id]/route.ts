@@ -6,7 +6,7 @@ import {
   type StoredSoftwareArtifact,
 } from "@/lib/file-security";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { getRequestAuthContext } from "@/lib/rbac";
+import { marketplaceContext } from "@/lib/team";
 import { updateMarketplaceProduct } from "@/lib/store";
 import {
   STORE_CATEGORIES,
@@ -79,7 +79,7 @@ export async function PATCH(request: Request, context: Context) {
       return NextResponse.json({ error: "Invalid product ID." }, { status: 400 });
     }
 
-    const ctx = await getRequestAuthContext(request);
+    const ctx = await marketplaceContext(request);
     if (!ctx.user) {
       return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }

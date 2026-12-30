@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const limit = checkRateLimit(request, "seller-apply", 6, 15 * 60_000);
   if (!limit.allowed) {
     return NextResponse.json(
-      { error: "Too many seller application attempts. Please try again later." },
+      { error: "Too many publisher application attempts. Please try again later." },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
     );
   }
@@ -40,24 +40,13 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!ctx.emailVerified && !ctx.isAdmin) {
-      return NextResponse.json(
-        {
-          error:
-            "Please verify your email address before submitting a seller application.",
-          code: "EMAIL_NOT_VERIFIED",
-        },
-        { status: 403 }
-      );
-    }
-
     const body = (await request.json().catch(() => null)) as Record<
       string,
       unknown
     > | null;
     if (!body) {
       return NextResponse.json(
-        { error: "Invalid seller application payload." },
+        { error: "Invalid publisher application payload." },
         { status: 400 }
       );
     }
@@ -142,7 +131,7 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("POST /api/seller/apply error:", error);
     return NextResponse.json(
-      { error: "Unable to submit seller application right now." },
+      { error: "Unable to submit publisher application right now." },
       { status: 500 }
     );
   }

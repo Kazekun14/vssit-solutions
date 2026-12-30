@@ -1,0 +1,106 @@
+.vs-admin-workspace details p,.vs-admin-panel [data-row] p {color:#526477;line-height:1.7;margin:5px 0}
+.vs-admin-panel [data-row],.vs-admin-workspace details {border-bottom:1px solid #e4ebf4;padding:19px 0}
+.vs-admin-panel [data-row],.vs-admin-panel [data-actions] {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.vs-admin-panel [data-row] {justify-content:space-between}
+.vs-admin-workspace summary {font-weight:600;cursor:pointer}
+.vs-admin-workspace summary small {margin-left:10px}
+.vs-admin-workspace details[open] {padding-bottom:28px}
+.vs-admin-workspace details label {display:block;font-weight:600;margin:18px 0}
+.vs-admin-workspace details :is(input,textarea,select),.vs-admin-panel [data-actions] :is(input,select) {
+  display:block;border:1px solid #cedceb;border-radius:7px;padding:11px;margin-top:6px;
+  font-weight:400;background:white;width:100%;min-width:0;
+}
+.vs-admin-panel [data-actions] :is(input,select) {width:auto;max-width:100%;margin:0;flex:1}
+.vs-admin-panel [data-actions] {margin:16px 0}
+.vs-admin-panel input[type=hidden] {display:none!important}
+.vs-admin-panel [data-actions] button,.vs-admin-panel [data-row] button,.vs-admin-workspace details button {
+  background:#0064e0;color:white;padding:11px 16px;border-radius:7px;font-weight:600;cursor:pointer;
+}
+.vs-admin-panel [data-row] button,.vs-admin-panel [data-actions] button + button {background:#edf5ff;color:#0052b8}
+.vs-admin-panel button:hover {filter:brightness(.94)}
+.vs-admin-panel [role=status],.vs-admin-panel [role=alert] {padding:12px;background:#eef7ff;margin-bottom:12px;border-radius:8px}
+.vs-admin-panel [role=alert] {background:#fff1f2;color:#ad2338}
+.vs-admin-panel {
+  min-height:100dvh;
+  background:#f5f7fb;
+  color:#152942;
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+.vs-admin-shell {display:grid;grid-template-columns:252px minmax(0,1fr)}
+.vs-admin-shell>aside {
+  position:sticky;top:0;height:100dvh;overflow:auto;display:flex;flex-direction:column;
+  background:#092345;color:white;padding:0 16px 22px;
+}
+.vs-brand,.vs-toolbar,.vs-profile,.vs-heading,.vs-caption,.vs-shortcut,.vs-admin-shell>aside a {
+  display:flex;align-items:center;gap:12px;
+}
+.vs-brand {min-height:84px;padding:0 12px;font-size:22px;font-weight:700;letter-spacing:-.04em}
+.vs-brand img {background:white;border-radius:50%}
+.vs-admin-shell>aside nav {display:grid;gap:6px;border-top:1px solid #ffffff21;padding:24px 0}
+.vs-admin-shell>aside a,.vs-admin-shell>aside button {padding:13px 12px;color:#c7d7ec;border-radius:8px;font-size:13px;font-weight:600}
+.vs-admin-shell>aside a:hover,.vs-admin-shell>aside button:hover {background:#ffffff12;color:white}
+.vs-admin-shell>aside a[aria-current] {background:#0967dc;color:white}
+.vs-admin-shell>aside b {margin-left:auto;background:#ffffff20;border-radius:6px;padding:1px 5px}
+.vs-admin-shell>aside button {margin-top:auto;cursor:pointer;text-align:left}
+.vs-toolbar {background:white;border-bottom:1px solid #e4eaf2;padding:14px clamp(18px,3vw,48px);min-height:76px;font-size:13px;color:#596e88}
+.vs-toolbar strong {color:#152942}
+.vs-toolbar span {color:#97a9bc;padding:0 8px}
+.vs-toolbar>a {margin-left:auto;font-weight:600;white-space:nowrap}
+.vs-profile {padding-left:20px;margin-left:8px;border-left:1px solid #e4eaf2;font-weight:600;color:#152942}
+.vs-profile b {display:grid;place-items:center;background:#e4efff;color:#075ac7;border-radius:50%;width:38px;height:38px;text-transform:uppercase}
+.vs-profile p {color:#61728a;font-size:12px;text-transform:capitalize;font-weight:500}
+.vs-admin-workspace {max-width:1560px;margin:auto;padding:clamp(18px,3vw,48px);display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.vs-heading,.vs-caption {justify-content:space-between;flex-wrap:wrap}
+.vs-heading h1 {font-size:clamp(24px,2.4vw,32px);font-weight:700;letter-spacing:-.04em}
+.vs-heading span,.vs-orders p {color:#60718a;font-size:13px}
+.vs-surface,.vs-admin-metrics a {background:white;border:1px solid #e1e8f1;border-radius:14px;padding:22px;min-width:0;box-shadow:0 2px 4px #102f5204}
+.vs-surface>h2,.vs-caption h2 {font-weight:700;letter-spacing:-.02em;font-size:17px}
+.vs-caption a,.vs-admin-workspace summary small {color:#0064e0;font-size:13px;font-weight:600}
+.vs-admin-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px}
+.vs-admin-metrics a {color:#556882;font-weight:600;font-size:13px}
+.vs-admin-metrics a:hover {border-color:#80b6f8}
+.vs-admin-metrics strong {display:block;font-size:30px;color:#152942;margin-top:8px}
+.vs-admin-metrics span {display:grid;place-items:center;float:right;width:36px;height:36px;background:#eaf3ff;color:#0064e0;border-radius:10px}
+.vs-admin-metrics a:nth-child(2) span {background:#ecf9f4;color:#047855}
+.vs-admin-metrics a:nth-child(3) span {background:#f3efff;color:#7043cd}
+.vs-admin-metrics a:nth-child(4) span {background:#fff5e5;color:#b96600}
+.vs-overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:20px}
+.vs-shortcut {padding:14px 0;border-bottom:1px solid #edf1f6;font-weight:500}
+.vs-shortcut svg,.vs-shortcut:hover,.vs-toolbar a:hover {color:#0064e0}
+.vs-shortcut:after {content:"→";margin-left:auto;color:#647993}
+.vs-orders>div {display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:18px 0;border-bottom:1px solid #edf1f6;font-size:13px}
+.vs-orders>div>div {flex:1;min-width:min(100%,160px)}
+.vs-orders p {font-size:11px;margin-top:5px}
+.vs-orders span {background:#f2f5f9;padding:4px 10px;border-radius:20px;font-size:12px;text-transform:capitalize}
+.vs-orders [data-state=paid] {background:#e6f8f0;color:#087653}
+.vs-orders [data-state=pending] {background:#fff4de;color:#945400}
+.vs-empty {margin-top:18px;color:#61728a;padding:24px;text-align:center;background:#f7f9fc;border-radius:10px}
+.vs-surface>:last-child,.vs-orders>div:last-child {border-bottom:0}
+@media(min-width:1200px){.vs-overview:has(.vs-orders),.vs-overview:has(.vs-empty){grid-template-columns:minmax(0,2fr) minmax(260px,1fr)}}
+@media(max-width:1120px){.vs-admin-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){
+ .vs-admin-shell {display:block}
+ .vs-admin-shell>aside {position:static;height:auto;display:grid;grid-template-columns:1fr auto;padding-bottom:10px}
+ .vs-brand {min-height:62px;font-size:19px;padding:0}
+ .vs-admin-shell>aside nav {grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;padding:10px 0 0}
+ .vs-admin-shell>aside a {padding:9px;gap:6px;font-size:12px}
+ .vs-admin-shell>aside button {grid-column:2;grid-row:1;margin:auto}
+ .vs-toolbar>div:first-child,.vs-heading span {display:none}
+ .vs-toolbar {flex-direction:row-reverse;justify-content:space-between;min-height:62px;padding-block:10px}
+ .vs-profile {border:0;padding:0;margin:0}
+ .vs-admin-workspace {gap:16px}
+ .vs-admin-metrics {gap:10px}
+ .vs-admin-metrics a,.vs-surface {padding:16px}
+ .vs-admin-metrics span {float:none;margin-bottom:10px}
+ .vs-admin-panel [data-actions] {flex-wrap:wrap}
+ .vs-admin-panel [data-actions] :is(input,select) {flex-basis:140px}
+}
+@media(min-width:901px){
+ .vs-admin-shell>aside button {text-align:center;border:1px solid #ffffff26}
+}
+@media(max-width:540px){
+ .vs-orders>div {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+ .vs-orders>div>div {grid-row:1/3;min-width:0}
+ .vs-orders span,.vs-orders>div>strong {justify-self:end}
+}

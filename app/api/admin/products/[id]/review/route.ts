@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getClientIp } from "@/lib/rate-limit";
-import { getRequestAuthContext } from "@/lib/rbac";
+import { marketplaceContext } from "@/lib/team";
 import {
   reviewProductSubmission,
   type AdminReviewAction,
@@ -20,7 +20,7 @@ const VALID_ACTIONS = new Set<AdminReviewAction>([
 
 export async function PATCH(request: Request, context: Context) {
   try {
-    const ctx = await getRequestAuthContext(request);
+    const ctx = await marketplaceContext(request);
     if (!ctx.user) {
       return NextResponse.json(
         { error: "Authentication required." },

@@ -4,7 +4,12 @@ import crypto from "node:crypto";
 import { writeAuditLog } from "./audit";
 import { getDb } from "./db";
 import {
+  isPayMongoConfigured,
+  retrievePayMongoCheckoutSession,
+} from "./paymongo";
+import {
   ensureStoreSchemaAndSeed,
+  getAllStoreProducts,
   getStoreProductInternalById,
   type StoreProductInternal,
 } from "./store";
@@ -21,6 +26,7 @@ import type {
   PaymentStatus,
   ProductButtonState,
   PublisherType,
+  StoreProduct,
 } from "./store-types";
 
 export function hasLivePaymentGateway(): boolean {
@@ -324,7 +330,11 @@ export async function createPendingCheckoutOrder(input: {
       [input.userId, product.id]
     );
 
-    const provider = hasLivePaymentGateway() ? "live_gateway" : "local_sandbox";
+    const provider = isPayMongoConfigured()
+      ? "paymongo"
+      : hasLivePaymentGateway()
+        ? "live_gateway"
+        : "local_sandbox";
     const orderIdempotencyKey =
       input.idempotencyKey || crypto.randomBytes(16).toString("hex");
 
@@ -365,7 +375,8 @@ export async function createPendingCheckoutOrder(input: {
       if (existingPayId) {
         await client.query(
           `UPDATE payments
-           SET payment_method = $2,
+           SET provider = $6,
+               payment_method = $2,
                payment_account_hint = $3,
                amount_centavos = $4,
                currency = $5,
@@ -379,6 +390,7 @@ export async function createPendingCheckoutOrder(input: {
             input.paymentAccountHint,
             product.priceCentavos,
             product.currency,
+            provider,
           ]
         );
       }
@@ -1142,4 +1154,234 @@ export async function updateCustomerProfileFields(input: {
       : null,
     createdAt: new Date(String(row.created_at)).toISOString(),
   };
+}
+
+export async function updatePaymentProviderReference(
+  paymentId: number,
+  providerReference: string,
+  provider = "paymongo"
+): Promise<void> {
+  await getDb().query(
+    `UPDATE payments
+     SET provider = $2,
+         provider_reference = $3,
+         updated_at = NOW()
+     WHERE id = $1`,
+    [paymentId, provider, providerReference.slice(0, 120)]
+  );
+}
+
+export async function getCustomerOrderDetailsByReference(
+  userId: number,
+  orderReference: string
+): Promise<{
+  order: CustomerOrderSummary;
+  license: CustomerLicenseSummary | null;
+  product: StoreProduct | null;
+  paymentProviderReference: string;
+} | null> {
+  await ensureStoreSchemaAndSeed();
+  const normalizedRef = orderReference.trim();
+  if (!normalizedRef) return null;
+
+  const db = getDb();
+  const orderRes = await db.query(
+    `SELECT o.id AS order_id, o.order_reference, o.status AS order_status,
+            o.subtotal_centavos, o.discount_centavos, o.tax_centavos,
+            o.total_centavos, o.currency, o.billing_name, o.billing_company,
+            o.billing_phone, o.paid_at, o.created_at,
+            oi.id AS order_item_id, oi.product_id, oi.product_name_snapshot,
+            oi.publisher_name_snapshot, oi.license_type_snapshot, oi.quantity,
+            p.slug AS product_slug,
+            pay.id AS payment_id, pay.provider AS payment_provider,
+            pay.provider_reference,
+            pay.payment_method, pay.payment_account_hint,
+            pay.status AS payment_status, pay.failure_reason AS payment_failure_reason
+     FROM orders o
+     INNER JOIN order_items oi ON oi.order_id = o.id
+     INNER JOIN products p ON p.id = oi.product_id
+     LEFT JOIN LATERAL (
+       SELECT * FROM payments WHERE order_id = o.id ORDER BY created_at DESC, id DESC LIMIT 1
+     ) pay ON TRUE
+     WHERE o.user_id = $1 AND o.order_reference = $2
+     LIMIT 1`,
+    [userId, normalizedRef]
+  );
+
+  if (orderRes.rows.length === 0) return null;
+
+  const row = orderRes.rows[0];
+  const order = mapOrderSummaryRow(row);
+  const paymentProviderReference = String(row.provider_reference ?? "");
+
+  const [licRes, allProducts] = await Promise.all([
+    db.query(
+      `SELECT l.*, o.order_reference,
+              p.slug AS product_slug, p.name AS product_name,
+              p.version AS product_version, p.icon_url AS product_icon_url,
+              p.download_url AS product_download_url, p.publisher AS publisher_name,
+              p.publisher_type, p.release_notes,
+              (SELECT COUNT(*) FROM license_activations la WHERE la.license_id = l.id AND la.status = 'active') AS active_activations_count
+       FROM licenses l
+       INNER JOIN order_items oi ON oi.id = l.order_item_id
+       INNER JOIN orders o ON o.id = oi.order_id
+       INNER JOIN products p ON p.id = l.product_id
+       WHERE l.user_id = $1 AND o.id = $2
+       ORDER BY l.issued_at DESC
+       LIMIT 1`,
+      [userId, order.id]
+    ),
+    getAllStoreProducts(),
+  ]);
+
+  const license =
+    licRes.rows.length > 0
+      ? mapLicenseSummaryRow(licRes.rows[0], new Map())
+      : null;
+
+  const product =
+    allProducts.find((item) => item.id === order.productId) ?? null;
+
+  return { order, license, product, paymentProviderReference };
+}
+
+/**
+ * Syncs a pending PayMongo order directly with PayMongo's Checkout Session API.
+ * Safe to call on return from PayMongo or while polling on the processing page.
+ */
+export async function syncPayMongoOrderStatus(input: {
+  userId: number;
+  orderReference: string;
+  ipAddress?: string;
+}): Promise<{
+  order: CustomerOrderSummary;
+  license: CustomerLicenseSummary | null;
+  product: StoreProduct | null;
+  paymentProviderReference: string;
+  checkoutUrl: string | null;
+} | null> {
+  const details = await getCustomerOrderDetailsByReference(
+    input.userId,
+    input.orderReference
+  );
+  if (!details) return null;
+
+  if (
+    details.order.status !== "pending" ||
+    details.order.paymentProvider !== "paymongo" ||
+    !details.order.paymentId ||
+    !details.paymentProviderReference.startsWith("cs_") ||
+    !isPayMongoConfigured()
+  ) {
+    return { ...details, checkoutUrl: null };
+  }
+
+  const sessionRes = await retrievePayMongoCheckoutSession(
+    details.paymentProviderReference
+  );
+  if (!sessionRes.ok) {
+    return { ...details, checkoutUrl: null };
+  }
+
+  const session = sessionRes.session;
+
+  if (session.paid) {
+    await verifyPaymentAndFinalizeOrder({
+      paymentId: details.order.paymentId,
+      actorUserId: input.userId,
+      outcome: "verified",
+      viaWebhook: true,
+      ipAddress: input.ipAddress,
+    });
+    const refreshed = await getCustomerOrderDetailsByReference(
+      input.userId,
+      input.orderReference
+    );
+    return refreshed ? { ...refreshed, checkoutUrl: null } : null;
+  }
+
+  if (session.failed) {
+    await verifyPaymentAndFinalizeOrder({
+      paymentId: details.order.paymentId,
+      actorUserId: input.userId,
+      outcome: "failed",
+      failureReason:
+        session.failureReason ||
+        "Payment was declined or failed at PayMongo.",
+      viaWebhook: true,
+      ipAddress: input.ipAddress,
+    });
+    const refreshed = await getCustomerOrderDetailsByReference(
+      input.userId,
+      input.orderReference
+    );
+    return refreshed ? { ...refreshed, checkoutUrl: null } : null;
+  }
+
+  if (session.cancelled || session.expired) {
+    await verifyPaymentAndFinalizeOrder({
+      paymentId: details.order.paymentId,
+      actorUserId: input.userId,
+      outcome: "cancelled",
+      failureReason: session.expired
+        ? "PayMongo checkout session expired before payment was completed."
+        : "Payment was cancelled on PayMongo.",
+      viaWebhook: true,
+      ipAddress: input.ipAddress,
+    });
+    const refreshed = await getCustomerOrderDetailsByReference(
+      input.userId,
+      input.orderReference
+    );
+    return refreshed ? { ...refreshed, checkoutUrl: null } : null;
+  }
+
+  return {
+    ...details,
+    checkoutUrl: session.checkoutUrl || null,
+  };
+}
+
+export async function findPaymentIdForPayMongoEvent(input: {
+  checkoutSessionId?: string | null;
+  orderReference?: string | null;
+  metadataPaymentId?: number | null;
+}): Promise<number | null> {
+  await ensureStoreSchemaAndSeed();
+  const db = getDb();
+
+  if (
+    typeof input.metadataPaymentId === "number" &&
+    Number.isInteger(input.metadataPaymentId) &&
+    input.metadataPaymentId > 0
+  ) {
+    const res = await db.query<{ id: number }>(
+      "SELECT id FROM payments WHERE id = $1 LIMIT 1",
+      [input.metadataPaymentId]
+    );
+    if (res.rows.length > 0) return Number(res.rows[0].id);
+  }
+
+  if (input.checkoutSessionId) {
+    const res = await db.query<{ id: number }>(
+      "SELECT id FROM payments WHERE provider_reference = $1 ORDER BY created_at DESC LIMIT 1",
+      [input.checkoutSessionId.trim()]
+    );
+    if (res.rows.length > 0) return Number(res.rows[0].id);
+  }
+
+  if (input.orderReference) {
+    const res = await db.query<{ id: number }>(
+      `SELECT pay.id
+       FROM payments pay
+       INNER JOIN orders o ON o.id = pay.order_id
+       WHERE o.order_reference = $1
+       ORDER BY pay.created_at DESC, pay.id DESC
+       LIMIT 1`,
+      [input.orderReference.trim()]
+    );
+    if (res.rows.length > 0) return Number(res.rows[0].id);
+  }
+
+  return null;
 }

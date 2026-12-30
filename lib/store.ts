@@ -451,7 +451,7 @@ export async function getAllProductsForAdmin(): Promise<StoreProduct[]> {
   return attachMediaAndReleases(result.rows, true);
 }
 
-export async function getAllSellerApplicationsForAdmin(): Promise<
+export async function getAllSellerApplicationsForAdmin(pendingOnly = false): Promise<
   SellerProfile[]
 > {
   await ensureStoreSchemaAndSeed();
@@ -461,6 +461,7 @@ export async function getAllSellerApplicationsForAdmin(): Promise<
      FROM seller_profiles sp
      LEFT JOIN users u ON u.id = sp.user_id
      WHERE sp.is_official_company = FALSE
+       AND (NOT $1::boolean OR sp.status = 'pending')
      ORDER BY
        CASE sp.status
          WHEN 'pending' THEN 0
@@ -468,7 +469,8 @@ export async function getAllSellerApplicationsForAdmin(): Promise<
          WHEN 'rejected' THEN 2
          WHEN 'suspended' THEN 3
        END ASC,
-       sp.updated_at DESC`
+       sp.updated_at DESC`,
+    [pendingOnly]
   );
   return result.rows.map(mapSellerProfileRow);
 }
@@ -607,16 +609,11 @@ export async function reviewSellerApplication(input: {
   adminUserId: number;
   action: "approve" | "reject" | "suspend";
   feedback: string;
+  pendingOnly?: boolean;
   ipAddress?: string;
 }): Promise<SellerProfile | null> {
   await ensureStoreSchemaAndSeed();
   const db = getDb();
-
-  const existingRes = await db.query(
-    "SELECT * FROM seller_profiles WHERE id = $1 AND is_official_company = FALSE LIMIT 1",
-    [input.sellerProfileId]
-  );
-  if (existingRes.rows.length === 0) return null;
 
   const nextStatus =
     input.action === "approve"
@@ -632,11 +629,14 @@ export async function reviewSellerApplication(input: {
          reviewed_by = $4,
          reviewed_at = NOW(),
          updated_at = NOW()
-     WHERE id = $1
+     WHERE id = $1 AND NOT is_official_company
+       AND user_id <> $4
+       AND (NOT $5::boolean OR status = 'pending')
      RETURNING *`,
-    [input.sellerProfileId, nextStatus, input.feedback, input.adminUserId]
+    [input.sellerProfileId, nextStatus, input.feedback, input.adminUserId, input.pendingOnly ?? false]
   );
 
+  if (!updated.rows.length) return null;
   const profile = mapSellerProfileRow(updated.rows[0]);
 
   if (profile.userId) {

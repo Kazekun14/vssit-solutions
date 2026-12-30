@@ -1,3 +1,4 @@
+import { PageCopy } from "@/app/page-copy";
 import type { Metadata } from "next";
 import Link from "../top-navigation-link";
 import { ContactMessage } from "./contact-message";
@@ -81,14 +82,8 @@ export default function ContactPage() {
               <h1
                 id="contact-hero-heading"
                 className="mt-3 text-[28px] font-semibold leading-[36px] tracking-[-0.02em] text-[#333333] sm:text-[36px] sm:leading-[46px] lg:text-[42px] lg:leading-[52px] [text-wrap:balance]"
-              >
-                Good things start with a conversation.
-              </h1>
-              <p className="mt-4 max-w-[560px] text-sm font-medium leading-6 text-[#526477] sm:text-base sm:leading-[26px]">
-                We&apos;d love to hear from you. Reach out about network
-                consultancy, software licensing, custom development, or
-                technical support.
-              </p>
+              ><PageCopy page="contact-us" field="title" /></h1>
+              <p className="mt-4 max-w-[560px] text-sm font-medium leading-6 text-[#526477] sm:text-base sm:leading-[26px]"><PageCopy page="contact-us" field="intro" /></p>
             </div>
 
             {/* Right: Editorial Outlined Flat Vector Conversation Illustration */}

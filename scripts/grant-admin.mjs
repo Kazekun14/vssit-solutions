@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * Promote an existing registered user to the VisualSec `admin` role.
- * Usage: node scripts/grant-admin.mjs <user-email>
+ * Assign a team role to a registered VisualSec user.
+ * Usage: node scripts/grant-admin.mjs <user-email> [staff|admin|superadmin]
  */
 import fs from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
 
+const role = process.argv[3] || "admin";
+if (!["admin", "staff", "superadmin"].includes(role)) throw Error("Invalid team role");
 const email = (process.argv[2] || "").trim().toLowerCase();
 if (!email || !email.includes("@")) {
-  console.error("Usage: node scripts/grant-admin.mjs <user-email>");
+  console.error("Usage: node scripts/grant-admin.mjs <user-email> [staff|admin|superadmin]");
   process.exit(1);
 }
 
@@ -49,28 +51,31 @@ try {
     process.exit(1);
   }
   const user = userRes.rows[0];
-  await pool.query(
-    `INSERT INTO roles (name, description)
-     VALUES ('admin', 'Authorized VisualSec administrator')
-     ON CONFLICT (name) DO NOTHING`
-  );
-  await pool.query(
-    `INSERT INTO user_roles (user_id, role_id)
-     SELECT $1, id FROM roles WHERE name = 'admin'
-     ON CONFLICT DO NOTHING`,
-    [user.id]
-  );
-  await pool.query(
-    `UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1`,
-    [user.id]
-  );
-  await pool.query(
-    `INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata)
-     VALUES (NULL, 'role.admin_granted_cli', 'user', $1, $2::jsonb)`,
-    [String(user.id), JSON.stringify({ email: user.email })]
-  );
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const grant = await client.query(
+      `INSERT INTO user_roles (user_id, role_id)
+       SELECT $1, id FROM roles WHERE name = $2
+       ON CONFLICT (user_id, role_id) DO UPDATE SET role_id=excluded.role_id`,
+      [user.id, role]
+    );
+    if (!grant.rowCount) throw Error("Apply the team migration first.");
+    await client.query("DELETE FROM user_sessions WHERE user_id=$1", [user.id]);
+    await client.query(
+      `INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata)
+       VALUES (NULL, 'role.team_granted_cli', 'user', $1, $2::jsonb)`,
+      [String(user.id), JSON.stringify({ role })]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
   console.log(
-    `Granted 'admin' role to ${user.first_name} ${user.last_name} <${user.email}> (id=${user.id}).`
+    `Granted '${role}' role to ${user.first_name} ${user.last_name} <${user.email}> (id=${user.id}).`
   );
 } finally {
   await pool.end();
